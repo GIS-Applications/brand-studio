@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 320" role="img" aria-label="Logo Officiel General Investment Services">
+  <rect width="600" height="320" fill="none"/>
+  <text x="300" y="166" text-anchor="middle" font-family="'Montserrat', 'Arial Black', Arial, Helvetica, sans-serif" font-weight="800" font-size="162" letter-spacing="6" fill="#DC141E">GIS</text>
+  <path d="M 116 196 C 122 180, 132 170, 142 173 C 224 208, 376 208, 458 173 C 468 170, 478 180, 484 196 C 486 203, 478 209, 466 214 C 378 244, 222 244, 134 214 C 122 209, 114 203, 116 196 Z" fill="#123466"/>
+  <rect x="44" y="246" width="512" height="4.5" fill="#DC141E"/>
+  <text x="300" y="294" text-anchor="middle" font-family="'Montserrat', 'Segoe UI', Arial, Helvetica, sans-serif" font-weight="700" font-size="31" letter-spacing="2" fill="#123466">GENERAL INVESTMENT SERVICES</text>
+</svg>

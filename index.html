@@ -1,0 +1,928 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>GIS Brand &amp; Print Studio — General Investment Services</title>
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#123466">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Montserrat:wght@600;700;800;900&display=swap" rel="stylesheet">
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            gisNavy: '#123466',
+            gisNavyDark: '#0B2245',
+            gisRed: '#DC141E',
+            gisRedDark: '#B50E17'
+          }
+        }
+      }
+    };
+  </script>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js" defer></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
+
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- PORTAIL PUBLIC DE VERIFICATION TERRAIN (#verifier?matricule=...) -->
+  <div id="public-verify-view" class="hidden min-h-screen bg-slate-100 flex flex-col items-center justify-center p-4">
+    <div class="w-full max-w-md bg-white rounded-2xl shadow-xl border border-slate-200 overflow-hidden">
+      <div class="bg-gisNavy px-6 py-5 text-white flex items-center justify-between">
+        <div class="bg-white rounded-lg px-3 py-1.5 w-32" data-gis-logo></div>
+        <div class="text-right">
+          <div class="text-[10px] uppercase tracking-widest text-slate-300 font-semibold">Controle Officiel</div>
+          <div class="text-xs font-bold">Verification Badge</div>
+        </div>
+      </div>
+
+      <div id="verify-status-banner" class="px-6 py-3.5 text-center font-bold text-sm tracking-wide uppercase bg-slate-200 text-slate-700">
+        Verification en cours...
+      </div>
+
+      <div id="verify-body" class="p-6"></div>
+
+      <div class="bg-slate-50 border-t border-slate-200 px-6 py-4 text-center space-y-2">
+        <p class="text-[11px] text-slate-500">
+          RCCM CD/KIN/RCCM/14-A-05630 | ID. NAT. 01-G4701-N54518E | IMPOT A0902274H
+        </p>
+        <div class="flex items-center justify-center gap-2 pt-1">
+          <a id="verify-call-btn" href="tel:+243991599600" class="btn-gis inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-gisNavy text-white text-xs font-semibold hover:bg-gisNavyDark">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+            Appeler Direction GIS
+          </a>
+          <button onclick="exitPublicVerify()" class="btn-gis px-3.5 py-2 rounded-lg border border-slate-300 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50">
+            Ouvrir le Studio
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- STUDIO PRINCIPAL -->
+  <div id="studio-app" class="flex min-h-screen w-full">
+
+    <aside id="sidebar" class="fixed inset-y-0 left-0 z-40 w-64 bg-white border-r border-slate-200 flex flex-col transform -translate-x-full lg:translate-x-0 transition-transform duration-200 no-print">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+        <div class="w-36" data-gis-logo></div>
+        <button onclick="toggleSidebar(false)" class="lg:hidden p-1.5 rounded-lg text-slate-500 hover:bg-slate-100" aria-label="Fermer le menu">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between text-[11px]">
+        <span class="font-semibold text-slate-600 uppercase tracking-wider">Brand &amp; Print V2</span>
+        <span id="sb-status-pill" class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-slate-200 text-slate-700 font-medium">
+          <span class="w-1.5 h-1.5 rounded-full bg-slate-500"></span>Local
+        </span>
+      </div>
+
+      <nav class="flex-1 overflow-y-auto py-3 px-2.5 space-y-0.5 text-sm">
+        <div class="px-3 pt-1 pb-1.5 text-[10px] font-bold uppercase tracking-widest text-slate-400">Pilotage</div>
+        <button data-tab="dashboard" class="nav-item active w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-slate-700 hover:bg-slate-100 text-left">
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
+          Tableau de Bord
+        </button>
+
+        <div class="px-3 pt-3 pb-1.5 text-[10px] font-bold uppercase tracking-widest text-slate-400">Identite &amp; Cartes</div>
+        <button data-tab="badge" class="nav-item w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-slate-700 hover:bg-slate-100 text-left">
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><circle cx="12" cy="10" r="2.5"/><path d="M8 17c.8-1.8 2.2-2.5 4-2.5s3.2.7 4 2.5"/></svg>
+          Carte de Service PVC
+        </button>
+        <button data-tab="bcard" class="nav-item w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-slate-700 hover:bg-slate-100 text-left">
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 10h6M6 14h4M16 11h2"/></svg>
+          Carte de Visite
+        </button>
+
+        <div class="px-3 pt-3 pb-1.5 text-[10px] font-bold uppercase tracking-widest text-slate-400">Operations Terrain</div>
+        <button data-tab="cert3d" class="nav-item w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-slate-700 hover:bg-slate-100 text-left">
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>
+          Certificat 3D &amp; Macaron
+        </button>
+        <button data-tab="mission" class="nav-item w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-slate-700 hover:bg-slate-100 text-left">
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
+          Ordre de Mission A4
+        </button>
+        <button data-tab="intervention" class="nav-item w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-slate-700 hover:bg-slate-100 text-left">
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg>
+          Fiche Terrain Tactile
+        </button>
+
+        <div class="px-3 pt-3 pb-1.5 text-[10px] font-bold uppercase tracking-widest text-slate-400">Communication &amp; Base</div>
+        <button data-tab="kit" class="nav-item w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-slate-700 hover:bg-slate-100 text-left">
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><polyline points="3 7 12 13 21 7"/></svg>
+          Kit Digital &amp; WhatsApp
+        </button>
+        <button data-tab="staff" class="nav-item w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-slate-700 hover:bg-slate-100 text-left">
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          Base Agents &amp; Planche A4
+        </button>
+      </nav>
+
+      <div class="p-3 border-t border-slate-200 space-y-2">
+        <button onclick="openPinModal()" id="role-btn" class="btn-gis w-full flex items-center justify-between px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-100">
+          <span class="flex items-center gap-2">
+            <svg class="w-3.5 h-3.5 text-gisNavy" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            <span id="role-label">Mode Administration</span>
+          </span>
+          <span class="text-[10px] text-gisRed font-semibold uppercase">PIN</span>
+        </button>
+        <button onclick="openSettingsModal()" class="btn-gis w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg bg-gisNavy text-white text-xs font-semibold hover:bg-gisNavyDark">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          Parametres &amp; Supabase
+        </button>
+      </div>
+    </aside>
+
+    <div id="sidebar-backdrop" onclick="toggleSidebar(false)" class="fixed inset-0 bg-slate-900/40 z-30 hidden lg:hidden"></div>
+
+    <div class="flex-1 lg:ml-64 flex flex-col min-w-0">
+
+      <header class="sticky top-0 z-20 bg-white/95 backdrop-blur border-b border-slate-200 px-4 lg:px-6 h-14 flex items-center justify-between gap-3 no-print">
+        <div class="flex items-center gap-3 min-w-0">
+          <button onclick="toggleSidebar(true)" class="lg:hidden p-1.5 rounded-lg text-slate-600 hover:bg-slate-100" aria-label="Menu">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+          </button>
+          <h1 id="topbar-title" class="font-display font-bold text-slate-900 text-base truncate">Tableau de Bord</h1>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <div id="mobile-view-switcher" class="hidden lg:hidden inline-flex rounded-lg border border-slate-200 p-0.5 bg-slate-100 text-xs">
+            <button onclick="setMobileView('form')" id="mv-form-btn" class="px-2.5 py-1 rounded-md bg-white shadow-sm font-semibold text-gisNavy">Saisie</button>
+            <button onclick="setMobileView('preview')" id="mv-preview-btn" class="px-2.5 py-1 rounded-md text-slate-600 font-medium">Apercu</button>
+          </div>
+          <button onclick="openPublicVerifyTest()" class="btn-gis hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50">
+            <svg class="w-3.5 h-3.5 text-gisRed" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3zM18 18h3v3h-3z"/></svg>
+            Portail Controle QR
+          </button>
+          <button onclick="syncWithSupabase()" id="sync-btn" class="btn-gis inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+            <span class="hidden sm:inline">Synchroniser</span>
+          </button>
+        </div>
+      </header>
+
+      <main class="flex-1 p-4 lg:p-6">
+
+        <!-- MODULE 1 : TABLEAU DE BORD -->
+        <section id="tab-dashboard" class="tab-section space-y-6 max-w-6xl mx-auto">
+          <div class="bg-white rounded-xl border border-slate-200 p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div class="space-y-1">
+              <div class="text-xs font-bold uppercase tracking-widest text-gisRed">General Investment Services — Kinshasa</div>
+              <h2 class="font-display text-xl font-bold text-gisNavy">Studio Officiel d'Identite &amp; Impression</h2>
+              <p class="text-sm text-slate-600">Cotoyez la qualite en faisant confiance a General Investment Services.</p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button onclick="switchTab('badge')" class="btn-gis px-4 py-2 rounded-lg bg-gisNavy text-white text-xs font-semibold hover:bg-gisNavyDark">Nouveau Badge PVC</button>
+              <button onclick="switchTab('bcard')" class="btn-gis px-4 py-2 rounded-lg bg-gisRed text-white text-xs font-semibold hover:bg-gisRedDark">Carte de Visite</button>
+              <button onclick="switchTab('cert3d')" class="btn-gis px-4 py-2 rounded-lg border border-slate-300 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50">Certificat 3D</button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <div class="bg-white rounded-xl border border-slate-200 p-4">
+              <div class="text-xs font-medium text-slate-500">Agents Actifs</div>
+              <div id="kpi-staff-active" class="font-display text-2xl font-extrabold text-gisNavy mt-1">0</div>
+              <div class="text-[11px] text-emerald-600 font-medium mt-1">Verifiables par QR</div>
+            </div>
+            <div class="bg-white rounded-xl border border-slate-200 p-4">
+              <div class="text-xs font-medium text-slate-500">Certificats 3D Emis</div>
+              <div id="kpi-certs" class="font-display text-2xl font-extrabold text-gisNavy mt-1">0</div>
+              <div class="text-[11px] text-slate-500 mt-1">Registre sequentiel</div>
+            </div>
+            <div class="bg-white rounded-xl border border-slate-200 p-4">
+              <div class="text-xs font-medium text-slate-500">Ordres de Mission</div>
+              <div id="kpi-missions" class="font-display text-2xl font-extrabold text-gisNavy mt-1">0</div>
+              <div class="text-[11px] text-slate-500 mt-1">Deploiements terrain</div>
+            </div>
+            <div class="bg-white rounded-xl border border-slate-200 p-4">
+              <div class="text-xs font-medium text-slate-500">Fiches Signees</div>
+              <div id="kpi-interventions" class="font-display text-2xl font-extrabold text-gisRed mt-1">0</div>
+              <div class="text-[11px] text-slate-500 mt-1">Validation tactile client</div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <div class="lg:col-span-2 bg-white rounded-xl border border-slate-200 p-5">
+              <div class="flex items-center justify-between mb-4">
+                <h3 class="font-display font-bold text-sm text-slate-900">Derniers Documents &amp; Activites</h3>
+                <button onclick="switchTab('staff')" class="text-xs font-semibold text-gisNavy hover:underline">Voir la base complete</button>
+              </div>
+              <div id="dashboard-activity" class="divide-y divide-slate-100 text-sm"></div>
+            </div>
+
+            <div class="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
+              <h3 class="font-display font-bold text-sm text-slate-900">Fiche Legale Verrouillee</h3>
+              <dl class="space-y-2.5 text-xs">
+                <div class="flex justify-between py-1.5 border-b border-slate-100">
+                  <dt class="text-slate-500">RCCM</dt>
+                  <dd class="font-semibold text-slate-800">CD/KIN/RCCM/14-A-05630</dd>
+                </div>
+                <div class="flex justify-between py-1.5 border-b border-slate-100">
+                  <dt class="text-slate-500">ID. NAT.</dt>
+                  <dd class="font-semibold text-slate-800">01-G4701-N54518E</dd>
+                </div>
+                <div class="flex justify-between py-1.5 border-b border-slate-100">
+                  <dt class="text-slate-500">IMPOT (NIF)</dt>
+                  <dd class="font-semibold text-slate-800">A0902274H</dd>
+                </div>
+                <div class="flex justify-between py-1.5 border-b border-slate-100">
+                  <dt class="text-slate-500">Telephones</dt>
+                  <dd id="dash-phones" class="font-semibold text-slate-800 text-right">+243 991 599 600</dd>
+                </div>
+                <div class="flex justify-between py-1.5">
+                  <dt class="text-slate-500">Siege</dt>
+                  <dd id="dash-address" class="font-semibold text-slate-800 text-right max-w-[180px] truncate">Kinshasa, RDC</dd>
+                </div>
+              </dl>
+              <button onclick="openSettingsModal()" class="btn-gis w-full py-2 rounded-lg border border-slate-200 text-xs font-semibold text-gisNavy hover:bg-slate-50">
+                Configurer Coordonnees &amp; Cachet
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- MODULE 2 : CARTE DE SERVICE PVC (CR80) -->
+        <section id="tab-badge" class="tab-section hidden mobile-split" data-mobile-view="form">
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 max-w-7xl mx-auto">
+            <div class="form-pane lg:col-span-5 bg-white rounded-xl border border-slate-200 p-5 space-y-4 h-fit">
+              <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                <h2 class="font-display font-bold text-sm text-gisNavy">Parametres du Badge PVC (CR80)</h2>
+                <span class="text-[11px] text-slate-500 font-medium">85,6 x 54 mm</span>
+              </div>
+
+              <div class="grid grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-700 mb-1">Orientation</label>
+                  <select id="badge-orientation" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs focus:outline-none focus:border-gisNavy">
+                    <option value="vertical">Vertical (Portrait)</option>
+                    <option value="horizontal">Horizontal (Paysage)</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-700 mb-1">Theme GIS</label>
+                  <select id="badge-theme" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs focus:outline-none focus:border-gisNavy">
+                    <option value="classic">Classique Blanc</option>
+                    <option value="navy">Corporate Marine</option>
+                    <option value="prestige">Prestige Bicolore</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-700 mb-1">Matricule GIS *</label>
+                  <input id="badge-matricule" type="text" value="GIS-2026-001" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs uppercase font-mono focus:outline-none focus:border-gisNavy">
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-700 mb-1">Statut</label>
+                  <select id="badge-status" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs focus:outline-none focus:border-gisNavy">
+                    <option value="ACTIF">ACTIF</option>
+                    <option value="SUSPENDU">SUSPENDU</option>
+                    <option value="EXPIRE">EXPIRE</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Nom, Post-nom &amp; Prenom *</label>
+                <input id="badge-name" type="text" value="KABONGO MUTOMBO Jean-Luc" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs focus:outline-none focus:border-gisNavy">
+              </div>
+
+              <div class="grid grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-700 mb-1">Fonction</label>
+                  <input id="badge-role" type="text" value="Superviseur Technique 3D" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs focus:outline-none focus:border-gisNavy">
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-700 mb-1">Departement</label>
+                  <select id="badge-dept" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs focus:outline-none focus:border-gisNavy">
+                    <option value="Operations 3D">Operations 3D</option>
+                    <option value="Nettoyage Industriel">Nettoyage Industriel</option>
+                    <option value="Abattage & Assainissement">Abattage &amp; Assainissement</option>
+                    <option value="Direction Generale">Direction Generale</option>
+                    <option value="Administration & Commercial">Administration &amp; Commercial</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-700 mb-1">Telephone Agent</label>
+                  <input id="badge-phone" type="text" value="+243 991 599 600" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs focus:outline-none focus:border-gisNavy">
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-700 mb-1">Validite jusqu'au</label>
+                  <input id="badge-expiry" type="date" value="2027-12-31" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs focus:outline-none focus:border-gisNavy">
+                </div>
+              </div>
+
+              <div class="p-3 rounded-lg bg-slate-50 border border-slate-200 space-y-2.5">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-semibold text-slate-700">Photo Agent (Glisser dans le cadre)</span>
+                  <label class="btn-gis cursor-pointer px-2.5 py-1 rounded-md bg-gisNavy text-white text-[11px] font-semibold hover:bg-gisNavyDark">
+                    Importer Photo
+                    <input id="badge-photo-input" type="file" accept="image/*" class="hidden">
+                  </label>
+                </div>
+                <div class="flex items-center gap-3">
+                  <span class="text-[11px] text-slate-500 w-10">Zoom</span>
+                  <input id="badge-photo-zoom" type="range" min="100" max="250" value="100" class="flex-1 accent-gisNavy">
+                  <button onclick="resetBadgePhotoPos()" class="text-[11px] text-gisNavy font-semibold hover:underline">Centrer</button>
+                </div>
+              </div>
+
+              <div class="flex flex-wrap gap-2 pt-2">
+                <button onclick="saveBadgeToStaff()" class="btn-gis flex-1 py-2.5 px-3 rounded-lg bg-gisNavy text-white text-xs font-semibold hover:bg-gisNavyDark">Enregistrer dans la Base</button>
+                <button onclick="exportCardPNG('badge')" class="btn-gis py-2.5 px-3 rounded-lg border border-slate-300 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50">PNG 300 DPI</button>
+                <button onclick="exportCardPDF('badge')" class="btn-gis py-2.5 px-3 rounded-lg bg-gisRed text-white text-xs font-semibold hover:bg-gisRedDark">PDF CR80</button>
+              </div>
+            </div>
+
+            <div class="preview-pane lg:col-span-7 bg-white rounded-xl border border-slate-200 p-5 flex flex-col items-center">
+              <div class="w-full flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-slate-100 mb-6">
+                <div class="flex items-center gap-2">
+                  <button onclick="flipCard('badge')" class="btn-gis inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-800">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+                    Retourner (Recto / Verso)
+                  </button>
+                  <label class="inline-flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer select-none pl-2">
+                    <input type="checkbox" id="badge-guides-toggle" onchange="toggleGuides('badge-stage', this.checked)" class="rounded accent-gisRed">
+                    Traits de coupe &amp; marge
+                  </label>
+                </div>
+                <span id="badge-side-indicator" class="text-[11px] font-bold uppercase tracking-wider text-gisNavy">Face : Recto</span>
+              </div>
+
+              <div id="badge-stage" class="card-scene flex items-center justify-center py-4">
+                <div id="badge-flipper" class="card-flipper cr80-vertical">
+                  <div id="badge-front" class="card-face rounded-xl shadow-lg border border-slate-200 bg-white"></div>
+                  <div id="badge-back" class="card-face card-face-back rounded-xl shadow-lg border border-slate-200 bg-white"></div>
+                  <div class="print-guides-overlay">
+                    <div class="guide-bleed"></div>
+                    <div class="guide-safe"></div>
+                    <div class="crop-mark crop-tl"></div>
+                    <div class="crop-mark crop-tr"></div>
+                    <div class="crop-mark crop-bl"></div>
+                    <div class="crop-mark crop-br"></div>
+                  </div>
+                </div>
+              </div>
+
+              <p class="text-[11px] text-slate-500 mt-6 text-center">
+                Astuce : Maintenez le clic (ou le doigt) directement sur la photo de l'agent pour ajuster le cadrage du visage.
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <!-- MODULE 3 : CARTE DE VISITE CORPORATE -->
+        <section id="tab-bcard" class="tab-section hidden mobile-split" data-mobile-view="form">
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 max-w-7xl mx-auto">
+            <div class="form-pane lg:col-span-5 bg-white rounded-xl border border-slate-200 p-5 space-y-4 h-fit">
+              <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                <h2 class="font-display font-bold text-sm text-gisNavy">Carte de Visite Corporate</h2>
+                <span class="text-[11px] text-slate-500 font-medium">85 x 55 mm — vCard 3.0</span>
+              </div>
+
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Modele Executif</label>
+                <select id="bc-theme" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs focus:outline-none focus:border-gisNavy">
+                  <option value="white">Executif Blanc Minimaliste</option>
+                  <option value="navy">Direction Bleu Marine</option>
+                  <option value="split">Signature Bicolore GIS</option>
+                </select>
+              </div>
+
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Nom Complet</label>
+                <input id="bc-name" type="text" value="Merveille K." class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs focus:outline-none focus:border-gisNavy">
+              </div>
+
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Titre / Fonction</label>
+                <input id="bc-title" type="text" value="Direction des Operations" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs focus:outline-none focus:border-gisNavy">
+              </div>
+
+              <div class="grid grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-700 mb-1">Telephone / WhatsApp</label>
+                  <input id="bc-phone" type="text" value="+243 991 599 600" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs focus:outline-none focus:border-gisNavy">
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-700 mb-1">Telephone Secondaire</label>
+                  <input id="bc-phone2" type="text" value="+243 830 240 073" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs focus:outline-none focus:border-gisNavy">
+                </div>
+              </div>
+
+              <div class="grid grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-700 mb-1">Email Professionnel</label>
+                  <input id="bc-email" type="email" value="contact@gis-rdc.com" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs focus:outline-none focus:border-gisNavy">
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-700 mb-1">Site Web</label>
+                  <input id="bc-web" type="text" value="www.gis-rdc.com" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs focus:outline-none focus:border-gisNavy">
+                </div>
+              </div>
+
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Adresse Bureau</label>
+                <input id="bc-address" type="text" value="Kinshasa, Republique Democratique du Congo" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs focus:outline-none focus:border-gisNavy">
+              </div>
+
+              <div class="flex gap-2 pt-2">
+                <button onclick="exportCardPNG('bcard')" class="btn-gis flex-1 py-2.5 px-3 rounded-lg border border-slate-300 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50">Exporter PNG 300 DPI</button>
+                <button onclick="exportCardPDF('bcard')" class="btn-gis flex-1 py-2.5 px-3 rounded-lg bg-gisRed text-white text-xs font-semibold hover:bg-gisRedDark">PDF 85x55 mm (R/V)</button>
+              </div>
+            </div>
+
+            <div class="preview-pane lg:col-span-7 bg-white rounded-xl border border-slate-200 p-5 flex flex-col items-center">
+              <div class="w-full flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-slate-100 mb-6">
+                <div class="flex items-center gap-2">
+                  <button onclick="flipCard('bcard')" class="btn-gis inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-800">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+                    Retourner (Recto / Verso)
+                  </button>
+                  <label class="inline-flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer select-none pl-2">
+                    <input type="checkbox" onchange="toggleGuides('bcard-stage', this.checked)" class="rounded accent-gisRed">
+                    Traits de coupe
+                  </label>
+                </div>
+                <span id="bcard-side-indicator" class="text-[11px] font-bold uppercase tracking-wider text-gisNavy">Face : Recto</span>
+              </div>
+
+              <div id="bcard-stage" class="card-scene flex items-center justify-center py-6 overflow-x-auto w-full">
+                <div id="bcard-flipper" class="card-flipper bcard-size shrink-0">
+                  <div id="bcard-front" class="card-face rounded-xl shadow-lg border border-slate-200 bg-white"></div>
+                  <div id="bcard-back" class="card-face card-face-back rounded-xl shadow-lg border border-slate-200 bg-white"></div>
+                  <div class="print-guides-overlay">
+                    <div class="guide-bleed"></div>
+                    <div class="guide-safe"></div>
+                    <div class="crop-mark crop-tl"></div>
+                    <div class="crop-mark crop-tr"></div>
+                    <div class="crop-mark crop-bl"></div>
+                    <div class="crop-mark crop-br"></div>
+                  </div>
+                </div>
+              </div>
+              <p class="text-[11px] text-slate-500 mt-4 text-center">Le QR Code integre encode une fiche vCard 3.0 lisible sans connexion internet par tout smartphone.</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- MODULE 4 : CERTIFICAT SANITAIRE 3D & MACARON -->
+        <section id="tab-cert3d" class="tab-section hidden mobile-split" data-mobile-view="form">
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 max-w-7xl mx-auto">
+            <div class="form-pane lg:col-span-4 bg-white rounded-xl border border-slate-200 p-5 space-y-4 h-fit">
+              <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                <h2 class="font-display font-bold text-sm text-gisNavy">Certificat 3D &amp; Macaron</h2>
+                <select id="cert-format" class="rounded-md border border-slate-300 px-2 py-1 text-[11px] font-semibold text-gisNavy">
+                  <option value="certificat">Certificat Officiel</option>
+                  <option value="macaron">Macaron Vitrine</option>
+                </select>
+              </div>
+
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Reference Sequentielle</label>
+                <input id="cert-ref" type="text" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs font-mono bg-slate-50">
+              </div>
+
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Client / Etablissement *</label>
+                <input id="cert-client" type="text" value="Hotel Pullman Kinshasa Grand" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs">
+              </div>
+
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Adresse du Site Traite</label>
+                <input id="cert-site" type="text" value="Avenue Batetela, Commune de la Gombe, Kinshasa" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs">
+              </div>
+
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1.5">Traitements Realises</label>
+                <div class="space-y-1.5 text-xs text-slate-700">
+                  <label class="flex items-center gap-2"><input type="checkbox" class="cert-svc accent-gisNavy" value="Desinfection" checked> Desinfection Sanitaire</label>
+                  <label class="flex items-center gap-2"><input type="checkbox" class="cert-svc accent-gisNavy" value="Desinsectisation" checked> Desinsectisation</label>
+                  <label class="flex items-center gap-2"><input type="checkbox" class="cert-svc accent-gisNavy" value="Deratisation" checked> Deratisation</label>
+                  <label class="flex items-center gap-2"><input type="checkbox" class="cert-svc accent-gisNavy" value="Nettoyage Professionnel"> Nettoyage Professionnel</label>
+                  <label class="flex items-center gap-2"><input type="checkbox" class="cert-svc accent-gisNavy" value="Abattage & Assainissement"> Abattage d'Arbres &amp; Assainissement</label>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-700 mb-1">Date Intervention</label>
+                  <input id="cert-date" type="date" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs">
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-700 mb-1">Prochain Controle</label>
+                  <input id="cert-next" type="date" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs">
+                </div>
+              </div>
+
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Superviseur Technique</label>
+                <input id="cert-supervisor" type="text" value="KABONGO MUTOMBO Jean-Luc" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs">
+              </div>
+
+              <div class="flex flex-wrap gap-2 pt-2">
+                <button onclick="saveCert3D()" class="btn-gis flex-1 py-2.5 px-3 rounded-lg bg-gisNavy text-white text-xs font-semibold hover:bg-gisNavyDark">Archiver</button>
+                <button onclick="exportElementPNG('cert-preview-box', 'GIS-Certificat-3D')" class="btn-gis py-2.5 px-3 rounded-lg border border-slate-300 bg-white text-slate-700 text-xs font-semibold">PNG HD</button>
+                <button onclick="exportElementPDF('cert-preview-box', 'GIS-Certificat-3D', 'landscape')" class="btn-gis py-2.5 px-3 rounded-lg bg-gisRed text-white text-xs font-semibold hover:bg-gisRedDark">PDF</button>
+              </div>
+            </div>
+
+            <div class="preview-pane lg:col-span-8 bg-slate-100 rounded-xl border border-slate-200 p-5 flex items-center justify-center overflow-x-auto">
+              <div id="cert-preview-box" class="shrink-0"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- MODULE 5 : ORDRE DE MISSION A4 -->
+        <section id="tab-mission" class="tab-section hidden mobile-split" data-mobile-view="form">
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 max-w-7xl mx-auto">
+            <div class="form-pane lg:col-span-4 bg-white rounded-xl border border-slate-200 p-5 space-y-4 h-fit">
+              <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                <h2 class="font-display font-bold text-sm text-gisNavy">Ordre de Mission (A4)</h2>
+                <span class="text-[11px] text-slate-500">Format Officiel</span>
+              </div>
+
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Reference</label>
+                <input id="om-ref" type="text" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs font-mono bg-slate-50">
+              </div>
+
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Client / Institution *</label>
+                <input id="om-client" type="text" value="Direction Generale des Impots (Site Gombe)" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs">
+              </div>
+
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Objet de la Mission</label>
+                <input id="om-objet" type="text" value="Traitement curatif 3D (Deratisation & Desinfection generale)" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs">
+              </div>
+
+              <div class="grid grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-700 mb-1">Date Debut</label>
+                  <input id="om-date-start" type="date" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs">
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-700 mb-1">Date Fin</label>
+                  <input id="om-date-end" type="date" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs">
+                </div>
+              </div>
+
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Equipements &amp; Logistique Autorises</label>
+                <textarea id="om-materiel" rows="2" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs">2 Pulverisateurs haute pression, 1 Nebulisateur ULV, EPI complets, Produits biocides homologues.</textarea>
+              </div>
+
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1.5">Equipe Accreditee (Base Agents)</label>
+                <div id="om-staff-picker" class="max-h-40 overflow-y-auto border border-slate-200 rounded-lg p-2 space-y-1.5 bg-slate-50 text-xs"></div>
+              </div>
+
+              <div class="flex gap-2 pt-2">
+                <button onclick="saveMission()" class="btn-gis flex-1 py-2.5 px-3 rounded-lg bg-gisNavy text-white text-xs font-semibold hover:bg-gisNavyDark">Archiver</button>
+                <button onclick="exportElementPDF('om-preview-sheet', 'GIS-Ordre-Mission', 'portrait')" class="btn-gis flex-1 py-2.5 px-3 rounded-lg bg-gisRed text-white text-xs font-semibold hover:bg-gisRedDark">Exporter PDF A4</button>
+              </div>
+            </div>
+
+            <div class="preview-pane lg:col-span-8 bg-slate-100 rounded-xl border border-slate-200 p-5 flex justify-center overflow-x-auto">
+              <div id="om-preview-sheet" class="sheet-a4 shrink-0 p-10 flex flex-col justify-between text-slate-900"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- MODULE 6 : FICHE D'INTERVENTION TERRAIN (SIGNATURES TACTILES) -->
+        <section id="tab-intervention" class="tab-section hidden max-w-4xl mx-auto">
+          <div class="bg-white rounded-xl border border-slate-200 p-5 lg:p-6 space-y-5">
+            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4">
+              <div>
+                <div class="text-[11px] font-bold uppercase tracking-widest text-gisRed">Rapport Mobile &amp; Tablette</div>
+                <h2 class="font-display font-bold text-lg text-gisNavy">Bon de Passage &amp; Fiche d'Intervention</h2>
+              </div>
+              <input id="int-ref" type="text" class="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-mono bg-slate-50 w-44">
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Client / Site *</label>
+                <input id="int-client" type="text" placeholder="Nom de l'entreprise ou client" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs">
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Adresse / Commune</label>
+                <input id="int-site" type="text" placeholder="Ex: Gombe, Kinshasa" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs">
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Superviseur GIS</label>
+                <input id="int-supervisor" type="text" value="KABONGO MUTOMBO Jean-Luc" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs">
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-2">Operations &amp; Produits Appliques</label>
+              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 text-xs">
+                <label class="flex items-center gap-2 p-2.5 rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer"><input type="checkbox" class="int-prod accent-gisNavy" value="Pulverisation insecticide residuelle" checked> Pulverisation insecticide</label>
+                <label class="flex items-center gap-2 p-2.5 rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer"><input type="checkbox" class="int-prod accent-gisNavy" value="Pose postes d'appatage raticides" checked> Postes d'appatage raticides</label>
+                <label class="flex items-center gap-2 p-2.5 rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer"><input type="checkbox" class="int-prod accent-gisNavy" value="Desinfection virucide / bactericide"> Desinfection virucide</label>
+                <label class="flex items-center gap-2 p-2.5 rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer"><input type="checkbox" class="int-prod accent-gisNavy" value="Gel anti-blattes zones alimentaires"> Gel anti-blattes</label>
+                <label class="flex items-center gap-2 p-2.5 rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer"><input type="checkbox" class="int-prod accent-gisNavy" value="Nettoyage haute pression / decalage"> Nettoyage haute pression</label>
+                <label class="flex items-center gap-2 p-2.5 rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer"><input type="checkbox" class="int-prod accent-gisNavy" value="Elagage / Abattage securise"> Abattage / Elagage securise</label>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Observations Techniques</label>
+                <textarea id="int-obs" rows="3" placeholder="Zones traitees, constats sur site..." class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"></textarea>
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Recommandations de Securite Client</label>
+                <textarea id="int-reco" rows="3" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs">Aerer les locaux pendant 2 heures apres traitement. Ne pas deplacer les postes d'appatage numerotes.</textarea>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-5 pt-2">
+              <div class="space-y-1.5">
+                <div class="flex items-center justify-between">
+                  <label class="text-xs font-bold text-gisNavy">Signature Client (Bon pour execution)</label>
+                  <button onclick="clearSignature('sig-client')" class="text-[11px] font-semibold text-gisRed hover:underline">Effacer</button>
+                </div>
+                <canvas id="sig-client" width="380" height="150" class="sig-canvas w-full h-36 rounded-lg border border-slate-300 bg-white"></canvas>
+              </div>
+
+              <div class="space-y-1.5">
+                <div class="flex items-center justify-between">
+                  <label class="text-xs font-bold text-gisNavy">Signature Superviseur GIS</label>
+                  <button onclick="clearSignature('sig-sup')" class="text-[11px] font-semibold text-gisRed hover:underline">Effacer</button>
+                </div>
+                <canvas id="sig-sup" width="380" height="150" class="sig-canvas w-full h-36 rounded-lg border border-slate-300 bg-white"></canvas>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap justify-end gap-3 pt-3 border-t border-slate-200">
+              <button onclick="saveAndExportIntervention()" class="btn-gis px-5 py-2.5 rounded-lg bg-gisRed text-white text-xs font-semibold hover:bg-gisRedDark">
+                Enregistrer &amp; Telecharger Rapport PDF A4
+              </button>
+            </div>
+          </div>
+
+          <div class="fixed -left-[9999px] top-0">
+            <div id="int-pdf-render" class="sheet-a4 p-10 text-slate-900"></div>
+          </div>
+        </section>
+
+        <!-- MODULE 7 : KIT DIGITAL -->
+        <section id="tab-kit" class="tab-section hidden space-y-6 max-w-7xl mx-auto">
+          <div class="bg-white rounded-xl border border-slate-200 p-5">
+            <div class="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-slate-100 mb-5">
+              <div>
+                <h2 class="font-display font-bold text-sm text-gisNavy">Signature Email Professionnelle (Gmail / Outlook)</h2>
+                <p class="text-xs text-slate-500">Bloc HTML aux normes messagerie pret a coller directement dans vos parametres.</p>
+              </div>
+              <div class="flex gap-2">
+                <button onclick="copyEmailSignatureRich()" class="btn-gis px-3.5 py-2 rounded-lg bg-gisNavy text-white text-xs font-semibold hover:bg-gisNavyDark">Copier pour Gmail / Outlook</button>
+                <button onclick="copyEmailSignatureHTML()" class="btn-gis px-3.5 py-2 rounded-lg border border-slate-300 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50">Copier Code HTML</button>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+              <div class="lg:col-span-5 grid grid-cols-2 gap-3">
+                <div class="col-span-2">
+                  <label class="block text-xs font-semibold text-slate-700 mb-1">Nom &amp; Prenom</label>
+                  <input id="sig-name" type="text" value="Merveille K." class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs">
+                </div>
+                <div class="col-span-2">
+                  <label class="block text-xs font-semibold text-slate-700 mb-1">Poste / Departement</label>
+                  <input id="sig-role" type="text" value="Direction Commerciale & Operations" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs">
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-700 mb-1">Telephone</label>
+                  <input id="sig-phone" type="text" value="+243 991 599 600" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs">
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-700 mb-1">Email</label>
+                  <input id="sig-email" type="email" value="contact@gis-rdc.com" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs">
+                </div>
+              </div>
+              <div class="lg:col-span-7 bg-slate-50 rounded-xl border border-slate-200 p-5 overflow-x-auto">
+                <div id="email-sig-preview"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-xl border border-slate-200 p-5">
+            <div class="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-slate-100 mb-5">
+              <div>
+                <h2 class="font-display font-bold text-sm text-gisNavy">Studio Visuels WhatsApp Business &amp; Reseaux (1080 x 1080 px)</h2>
+                <p class="text-xs text-slate-500">Fiches promotionnelles instantanees pour presenter les 5 poles de General Investment Services.</p>
+              </div>
+              <button onclick="exportWhatsAppPoster()" class="btn-gis px-4 py-2 rounded-lg bg-gisRed text-white text-xs font-semibold hover:bg-gisRedDark">Telecharger PNG 1080x1080</button>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+              <div class="lg:col-span-5 space-y-3">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-700 mb-1">Pole d'Expertise</label>
+                  <select id="wa-service" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs">
+                    <option value="Nettoyage Professionnel">Nettoyage Professionnel &amp; Industriel</option>
+                    <option value="Desinfection Sanitaire">Desinfection Sanitaire</option>
+                    <option value="Desinsectisation">Desinsectisation Complete</option>
+                    <option value="Deratisation">Deratisation Preventive &amp; Curative</option>
+                    <option value="Abattage d'Arbres">Abattage d'Arbres &amp; Elagage Securise</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-700 mb-1">Style Visuel</label>
+                  <select id="wa-theme" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs">
+                    <option value="navy">Fond Bleu Marine Corporate</option>
+                    <option value="light">Fond Blanc Epure</option>
+                    <option value="red">Accent Rouge Impact</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-700 mb-1">Titre Accrocheur</label>
+                  <input id="wa-headline" type="text" value="Des espaces impeccables pour votre entreprise" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs">
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-700 mb-1">Points Cles (1 par ligne)</label>
+                  <textarea id="wa-bullets" rows="3" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs">Equipe formee et identifiee par badge officiel
+Produits homologues respectueux de la sante
+Intervention rapide sur tout Kinshasa</textarea>
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-700 mb-1">Appel a l'Action</label>
+                  <input id="wa-cta" type="text" value="Demandez un devis gratuit sous 24h" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs">
+                </div>
+              </div>
+
+              <div class="lg:col-span-7 flex justify-center overflow-x-auto bg-slate-100 rounded-xl p-5 border border-slate-200">
+                <div id="wa-poster-box" class="wa-poster-stage shrink-0 rounded-xl"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- MODULE 8 : BASE AGENTS & PLANCHE A4 -->
+        <section id="tab-staff" class="tab-section hidden space-y-5 max-w-6xl mx-auto">
+          <div class="bg-white rounded-xl border border-slate-200 p-5">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-4 border-b border-slate-100 mb-4">
+              <div>
+                <h2 class="font-display font-bold text-base text-gisNavy">Base du Personnel GIS &amp; Impression par Lot</h2>
+                <p class="text-xs text-slate-500">Selectionnez jusqu'a 8 agents pour generer une planche A4 pre-decoupee (CR80).</p>
+              </div>
+              <div class="flex flex-wrap gap-2">
+                <input id="staff-search" type="text" placeholder="Rechercher nom ou matricule..." class="rounded-lg border border-slate-300 px-3 py-1.5 text-xs w-52">
+                <button onclick="generateBatchPrintA4()" class="btn-gis px-3.5 py-2 rounded-lg bg-gisRed text-white text-xs font-semibold hover:bg-gisRedDark">
+                  Generer Planche A4 (<span id="batch-count">0</span>)
+                </button>
+              </div>
+            </div>
+
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr class="border-b border-slate-200 text-[11px] uppercase tracking-wider text-slate-500 bg-slate-50">
+                    <th class="py-2.5 px-3 w-8"><input type="checkbox" id="staff-select-all" onchange="toggleAllStaffSelection(this.checked)" class="accent-gisNavy"></th>
+                    <th class="py-2.5 px-3">Agent</th>
+                    <th class="py-2.5 px-3">Matricule</th>
+                    <th class="py-2.5 px-3">Fonction / Dept</th>
+                    <th class="py-2.5 px-3">Statut</th>
+                    <th class="py-2.5 px-3 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="staff-table-body" class="divide-y divide-slate-100"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="fixed -left-[9999px] top-0">
+            <div id="batch-a4-sheet" class="sheet-a4 p-6 bg-white"></div>
+          </div>
+        </section>
+
+      </main>
+    </div>
+  </div>
+
+  <!-- MODALE PARAMETRES GLOBAUX & SUPABASE -->
+  <div id="settings-modal" class="fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="px-6 py-4 bg-gisNavy text-white flex items-center justify-between">
+        <div>
+          <h3 class="font-display font-bold text-sm">Parametres Globaux GIS &amp; Connexion Supabase</h3>
+          <p class="text-[11px] text-slate-300">Coordonnees verrouillees, cachet humide, signature DG et Edge Functions</p>
+        </div>
+        <button onclick="closeSettingsModal()" class="p-1 rounded-lg hover:bg-white/10" aria-label="Fermer">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="p-6 overflow-y-auto space-y-6 text-xs">
+        <div class="space-y-3">
+          <h4 class="font-bold text-gisNavy uppercase tracking-wider text-[11px] border-b border-slate-200 pb-1">1. Coordonnees Officielles (Kinshasa)</h4>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div class="sm:col-span-2">
+              <label class="block font-semibold text-slate-700 mb-1">Adresse Physique du Siege</label>
+              <input id="set-address" type="text" class="w-full rounded-lg border border-slate-300 px-3 py-2">
+            </div>
+            <div>
+              <label class="block font-semibold text-slate-700 mb-1">Telephones Officiels</label>
+              <input id="set-phones" type="text" class="w-full rounded-lg border border-slate-300 px-3 py-2">
+            </div>
+            <div>
+              <label class="block font-semibold text-slate-700 mb-1">Email Officiel</label>
+              <input id="set-email" type="email" class="w-full rounded-lg border border-slate-300 px-3 py-2">
+            </div>
+            <div>
+              <label class="block font-semibold text-slate-700 mb-1">Site Web</label>
+              <input id="set-web" type="text" class="w-full rounded-lg border border-slate-300 px-3 py-2">
+            </div>
+            <div>
+              <label class="block font-semibold text-slate-700 mb-1">Code PIN Direction</label>
+              <input id="set-pin" type="password" class="w-full rounded-lg border border-slate-300 px-3 py-2" placeholder="2026">
+            </div>
+          </div>
+        </div>
+
+        <div class="space-y-3">
+          <h4 class="font-bold text-gisNavy uppercase tracking-wider text-[11px] border-b border-slate-200 pb-1">2. Logo, Cachet Humide &amp; Signature Direction (PNG Transparent)</h4>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div class="p-3 rounded-lg border border-slate-200 bg-slate-50 space-y-2">
+              <div class="font-semibold text-slate-700">Logo Personnalise</div>
+              <input id="set-logo-file" type="file" accept="image/*" class="w-full text-[11px]">
+              <button onclick="clearAsset('logoCustom')" class="text-[11px] text-gisRed hover:underline">Revenir au logo officiel</button>
+            </div>
+            <div class="p-3 rounded-lg border border-slate-200 bg-slate-50 space-y-2">
+              <div class="font-semibold text-slate-700">Cachet Humide PNG</div>
+              <input id="set-stamp-file" type="file" accept="image/png,image/webp" class="w-full text-[11px]">
+              <button onclick="clearAsset('stampPng')" class="text-[11px] text-gisRed hover:underline">Utiliser sceau vectoriel</button>
+            </div>
+            <div class="p-3 rounded-lg border border-slate-200 bg-slate-50 space-y-2">
+              <div class="font-semibold text-slate-700">Signature DG PNG</div>
+              <input id="set-sig-file" type="file" accept="image/png,image/webp" class="w-full text-[11px]">
+              <button onclick="clearAsset('signaturePng')" class="text-[11px] text-gisRed hover:underline">Effacer la signature</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="space-y-3">
+          <div class="flex items-center justify-between border-b border-slate-200 pb-1">
+            <h4 class="font-bold text-gisNavy uppercase tracking-wider text-[11px]">3. Connexion Base Cloud &amp; Edge Functions Supabase</h4>
+            <span class="text-[10px] text-slate-500">Migrations dans supabase/migrations/</span>
+          </div>
+          <div class="grid grid-cols-1 gap-3">
+            <div>
+              <label class="block font-semibold text-slate-700 mb-1">Supabase Project URL</label>
+              <input id="set-sb-url" type="url" placeholder="https://xxxxxxxxxxxx.supabase.co" class="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono">
+            </div>
+            <div>
+              <label class="block font-semibold text-slate-700 mb-1">Supabase Anon Public Key</label>
+              <input id="set-sb-key" type="password" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." class="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono">
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
+        <button onclick="closeSettingsModal()" class="btn-gis px-4 py-2 rounded-lg border border-slate-300 bg-white text-slate-700 text-xs font-semibold">Annuler</button>
+        <button onclick="saveGlobalSettings()" class="btn-gis px-5 py-2 rounded-lg bg-gisNavy text-white text-xs font-semibold hover:bg-gisNavyDark">Enregistrer les Parametres</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODALE PIN DIRECTION -->
+  <div id="pin-modal" class="fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-xs p-6 space-y-4">
+      <div class="text-center space-y-1">
+        <h3 class="font-display font-bold text-sm text-gisNavy">Acces Direction Generale</h3>
+        <p class="text-xs text-slate-500">Entrez le code PIN pour activer ou suspendre les badges (defaut : 2026).</p>
+      </div>
+      <input id="pin-input" type="password" maxlength="10" placeholder="Code PIN" class="w-full text-center tracking-widest font-mono text-base rounded-lg border border-slate-300 px-3 py-2.5 focus:outline-none focus:border-gisNavy">
+      <div class="flex gap-2">
+        <button onclick="closePinModal()" class="btn-gis flex-1 py-2 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700">Annuler</button>
+        <button onclick="verifyDirectionPin()" class="btn-gis flex-1 py-2 rounded-lg bg-gisNavy text-white text-xs font-semibold">Valider</button>
+      </div>
+      <button id="pin-lock-btn" onclick="lockDirectionMode()" class="hidden w-full text-center text-[11px] font-semibold text-gisRed hover:underline">Revenir en mode Administration</button>
+    </div>
+  </div>
+
+  <div id="toast-container"></div>
+
+  <script src="js/app.js" defer></script>
+</body>
+</html>

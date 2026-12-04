@@ -1,0 +1,195 @@
+/* ==========================================================================
+   GIS BRAND & PRINT STUDIO - FEUILLE DE STYLES CORPORATE
+   Palette Officielle : Bleu Marine #123466 | Rouge GIS #DC141E
+   ========================================================================== */
+
+:root {
+  --gis-navy: #123466;
+  --gis-navy-dark: #0B2245;
+  --gis-red: #DC141E;
+  --gis-red-dark: #B50E17;
+  --gis-bg: #F4F6F9;
+  --gis-surface: #FFFFFF;
+  --gis-border: #E2E8F0;
+  --gis-text: #0F172A;
+  --gis-muted: #64748B;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  background-color: var(--gis-bg);
+  color: var(--gis-text);
+  margin: 0;
+  -webkit-font-smoothing: antialiased;
+}
+
+.font-display {
+  font-family: 'Montserrat', 'Inter', sans-serif;
+}
+
+/* Micro-interactions boutons */
+.btn-gis {
+  transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+}
+.btn-gis:active { transform: scale(0.97); }
+
+/* Navigation laterale */
+.nav-item {
+  transition: background-color 0.15s ease, color 0.15s ease, transform 0.12s ease;
+}
+.nav-item:active { transform: scale(0.98); }
+.nav-item.active {
+  background-color: #EEF2F8;
+  color: var(--gis-navy);
+  font-weight: 600;
+  border-left: 3px solid var(--gis-red);
+}
+
+/* Effet 3D Recto / Verso */
+.card-scene { perspective: 1400px; }
+
+.card-flipper {
+  position: relative;
+  transform-style: preserve-3d;
+  transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.card-flipper.is-flipped { transform: rotateY(180deg); }
+
+.card-face {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  overflow: hidden;
+}
+.card-face-back { transform: rotateY(180deg); }
+
+/* Dimensions calibrees (CR80 85.6x54mm et Carte de Visite 85x55mm) */
+.cr80-vertical { width: 304px; height: 482px; }
+.cr80-horizontal { width: 482px; height: 304px; }
+.bcard-size { width: 476px; height: 308px; }
+
+/* Calques d'imprimerie (Fonds perdus, zone securite, traits de coupe) */
+.print-guides-overlay {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  display: none;
+}
+.show-print-guides .print-guides-overlay { display: block; }
+
+.guide-bleed {
+  position: absolute;
+  inset: 0;
+  border: 1px dashed rgba(220, 20, 30, 0.78);
+}
+.guide-safe {
+  position: absolute;
+  inset: 14px;
+  border: 1px dashed rgba(18, 52, 102, 0.65);
+}
+.crop-mark {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  border-color: #0F172A;
+  border-style: solid;
+}
+.crop-tl { top: -6px; left: -6px; border-width: 1.5px 0 0 1.5px; }
+.crop-tr { top: -6px; right: -6px; border-width: 1.5px 1.5px 0 0; }
+.crop-bl { bottom: -6px; left: -6px; border-width: 0 0 1.5px 1.5px; }
+.crop-br { bottom: -6px; right: -6px; border-width: 0 1.5px 1.5px 0; }
+
+/* Recadrage photo glisser-deposer */
+.photo-draggable {
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+.photo-draggable:active { cursor: grabbing; }
+
+/* Formats Documents A4 / Certificat / Macaron / WhatsApp */
+.sheet-a4 {
+  width: 794px;
+  min-height: 1123px;
+  background: #FFFFFF;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.12);
+  position: relative;
+}
+.sheet-cert {
+  width: 760px;
+  min-height: 540px;
+  background: #FFFFFF;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.12);
+  position: relative;
+}
+.sheet-macaron {
+  width: 420px;
+  height: 420px;
+  background: #FFFFFF;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.14);
+  position: relative;
+}
+.wa-poster-stage {
+  width: 540px;
+  height: 540px;
+  position: relative;
+  overflow: hidden;
+  box-shadow: 0 14px 36px rgba(15, 23, 42, 0.16);
+}
+
+/* Pad de signature tactile */
+.sig-canvas {
+  touch-action: none;
+  cursor: crosshair;
+  background-image: radial-gradient(#CBD5E1 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+
+/* Filigrane institutionnel */
+.gis-watermark {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0.045;
+  z-index: 0;
+}
+
+/* Scrollbar fine */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 9999px; }
+::-webkit-scrollbar-thumb:hover { background: #94A3B8; }
+
+/* Basculeur mobile Saisie / Apercu */
+@media (max-width: 1023px) {
+  .mobile-split[data-mobile-view="form"] .preview-pane { display: none; }
+  .mobile-split[data-mobile-view="preview"] .form-pane { display: none; }
+}
+
+/* Notifications Toast */
+#toast-container {
+  position: fixed;
+  bottom: 20px;
+  right: 20px;
+  z-index: 9999;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.toast-item { animation: toastSlideIn 0.22s ease forwards; }
+@keyframes toastSlideIn {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media print {
+  body { background: #FFFFFF !important; }
+  .no-print { display: none !important; }
+}

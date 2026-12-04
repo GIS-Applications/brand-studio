@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="12" fill="#FFFFFF"/>
+  <rect x="1.5" y="1.5" width="61" height="61" rx="10.5" fill="none" stroke="#E2E8F0" stroke-width="2"/>
+  <text x="32" y="37" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="900" font-size="24" fill="#DC141E">GIS</text>
+  <path d="M 11 43 C 23 50, 41 50, 53 43 C 54 45, 53 48, 50 49 C 39 55, 25 55, 14 49 C 11 48, 10 45, 11 43 Z" fill="#123466"/>
+</svg>
