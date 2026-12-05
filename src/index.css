@@ -1,0 +1,84 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* GIS Brand & Print Studio — Bleu marine #123466, rouge GIS #DC141E */
+
+body {
+  @apply bg-[#F4F6F9] font-sans text-slate-900 antialiased;
+}
+
+.btn-gis {
+  transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.15s ease, border-color 0.15s ease;
+}
+.btn-gis:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.nav-item.active {
+  background-color: #eef2f8;
+  color: #123466;
+  font-weight: 600;
+  box-shadow: inset 3px 0 0 #dc141e;
+}
+
+/* Retournement recto / verso */
+.card-flipper {
+  transform-style: preserve-3d;
+  transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.card-face {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+.card-face-back {
+  transform: rotateY(180deg);
+}
+
+/* Traits de coupe (aperçu) */
+.crop-mark {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  border-color: #0f172a;
+  border-style: solid;
+}
+.crop-tl { top: -8px; left: -8px; border-width: 1.5px 0 0 1.5px; }
+.crop-tr { top: -8px; right: -8px; border-width: 1.5px 1.5px 0 0; }
+.crop-bl { bottom: -8px; left: -8px; border-width: 0 0 1.5px 1.5px; }
+.crop-br { bottom: -8px; right: -8px; border-width: 0 1.5px 1.5px 0; }
+
+/* Pad de signature tactile */
+.sig-canvas {
+  touch-action: none;
+  cursor: crosshair;
+  background-image: radial-gradient(#cbd5e1 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+
+.toast-item {
+  animation: toast-in 0.22s ease forwards;
+}
+@keyframes toast-in {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card-flipper, .btn-gis, .toast-item { transition: none; animation: none; }
+}
+
+@media print {
+  body { background: #fff !important; }
+  .no-print { display: none !important; }
+}
+
+/* html2canvas mesure la ligne de base des polices avec une <img> en ligne placée
+   dans un conteneur caché ajouté au <body> du document courant. Le
+   « img { display: block } » de Tailwind fausse cette mesure et décale le texte
+   vers le bas dans les exports : on rétablit l'affichage en ligne pour cette sonde. */
+body > div[style*="visibility: hidden"] > img {
+  display: inline;
+}
