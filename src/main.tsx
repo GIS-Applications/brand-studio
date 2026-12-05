@@ -10,18 +10,19 @@ import "./index.css";
 
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { BrowserRouter } from "react-router-dom";
-import { App } from "./App.tsx";
-import { legacyRedirectTarget } from "./lib/urls.ts";
+import { DesignNotice } from "./DesignNotice.tsx";
 
-// Ancien portail « #verifier?matricule=… » (QR déjà imprimés) → nouvelle route.
-const legacy = legacyRedirectTarget(window.location.hash);
-if (legacy) window.history.replaceState(null, "", legacy);
+const root = createRoot(document.getElementById("root")!);
 
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <BrowserRouter>
-      <App />
-    </BrowserRouter>
-  </StrictMode>,
-);
+// La plateforme « brand » est en conception dans GIS Connect : aucun accès avant sa mise en ligne.
+// Le studio n'est construit que si VITE_PLATFORM_STATUS vaut « active » au build ; sinon,
+// Vite élimine cette branche et aucun code du studio n'est publié.
+if (import.meta.env.VITE_PLATFORM_STATUS === "active") {
+  void import("./studioEntry.tsx").then(({ mountStudio }) => mountStudio(root));
+} else {
+  root.render(
+    <StrictMode>
+      <DesignNotice />
+    </StrictMode>,
+  );
+}
