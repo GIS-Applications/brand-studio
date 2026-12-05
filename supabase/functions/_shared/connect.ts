@@ -35,24 +35,31 @@ interface ConnectProfile {
   must_change_password: boolean | null;
 }
 
-// Petit cache par instance pour éviter un aller-retour à chaque clic (60 s).
-const cache = new Map<string, { actor: Actor; expires: number }>();
+/** Session validée : l'acteur et le jeton Connect qui l'a authentifié. */
+export interface Session {
+  actor: Actor;
+  /** Jeton de session GIS Connect, à réutiliser pour les appels à Connect au nom de l'utilisateur. */
+  token: string;
+}
 
-export async function requireActor(req: Request): Promise<Actor> {
+/** Jeton Bearer de la requête, ou 401. */
+export function bearerToken(req: Request): string {
   const header = req.headers.get("authorization") ?? "";
   const match = /^Bearer\s+([A-Za-z0-9._-]+)$/.exec(header);
   if (!match) throw new HttpError(401, "Connexion requise.", "UNAUTHENTICATED");
-  const token = match[1];
+  return match[1];
+}
 
-  const cached = cache.get(token);
-  if (cached && cached.expires > Date.now()) return cached.actor;
-
+/**
+ * Appelle une fonction RPC du schéma connect avec le jeton de l'utilisateur
+ * (les droits sont ceux de l'utilisateur, pas un secret du studio).
+ * Renvoie la réponse brute : chaque appelant traduit lui-même les statuts d'erreur.
+ */
+export async function connectRpc(token: string, fn: string, body: Record<string, unknown>): Promise<Response> {
   const url = requireEnv("CONNECT_URL").replace(/\/+$/, "");
   const key = requireEnv("CONNECT_ANON_KEY");
-
-  let res: Response;
   try {
-    res = await fetch(`${url}/rest/v1/rpc/my_profile`, {
+    return await fetch(`${url}/rest/v1/rpc/${fn}`, {
       method: "POST",
       headers: {
         apikey: key,
@@ -61,14 +68,27 @@ export async function requireActor(req: Request): Promise<Actor> {
         "Content-Profile": "connect",
         "Accept-Profile": "connect",
       },
-      body: "{}",
+      body: JSON.stringify(body),
       signal: AbortSignal.timeout(8000),
     });
   } catch (err) {
-    console.error("connect fetch:", err);
+    console.error(`connect ${fn}:`, err);
     throw new HttpError(502, "GIS Connect est injoignable. Réessayez.", "CONNECT_UNAVAILABLE");
   }
+}
 
+// Petit cache par instance pour éviter un aller-retour à chaque clic (60 s),
+// indexé par jeton : un jeton déjà validé redonne le même acteur.
+const cache = new Map<string, { actor: Actor; expires: number }>();
+
+/** Valide le jeton auprès de Connect et renvoie l'acteur avec ce jeton. */
+export async function requireSession(req: Request): Promise<Session> {
+  const token = bearerToken(req);
+
+  const cached = cache.get(token);
+  if (cached && cached.expires > Date.now()) return { actor: cached.actor, token };
+
+  const res = await connectRpc(token, "my_profile", {});
   if (res.status === 401 || res.status === 403) {
     throw new HttpError(401, "Session expirée. Reconnectez-vous.", "UNAUTHENTICATED");
   }
@@ -98,7 +118,12 @@ export async function requireActor(req: Request): Promise<Actor> {
   };
   cache.set(token, { actor, expires: Date.now() + 60_000 });
   if (cache.size > 500) cache.clear();
-  return actor;
+  return { actor, token };
+}
+
+/** Compatibilité : l'acteur seul. */
+export async function requireActor(req: Request): Promise<Actor> {
+  return (await requireSession(req)).actor;
 }
 
 export function requireDirection(actor: Actor): void {

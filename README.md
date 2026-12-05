@@ -145,8 +145,11 @@ propres migrations distantes. Depuis ce dépôt :
 
 - **ne lancez jamais** `supabase db push` ni `supabase migration repair` : l'historique distant contient
   des migrations d'autres applications, absentes d'ici ;
-- la seule migration du studio est `supabase/migrations/20261205120429_brand_studio_v2.sql`, déjà appliquée
-  sous cette version ;
+- les migrations du studio, déjà appliquées sous ces versions, sont
+  `supabase/migrations/20261205120429_brand_studio_v2.sql` et
+  `supabase/migrations/20261205214939_gis_staff_connect_link.sql` (lien facultatif agent ↔ compte GIS Connect) ;
+- le SQL créé côté GIS Connect pour le studio (`connect.list_staff_directory`) est recopié dans
+  `docs/gis-connect/` : il appartient au dépôt de GIS Connect ;
 - les migrations V1 sont conservées dans `supabase/legacy/` pour mémoire et ne doivent pas être rejouées ;
 - toute nouvelle évolution du schéma s'applique comme migration ciblée (SQL Editor ou `apply_migration`),
   puis son fichier est ajouté ici sous la version attribuée par Supabase.

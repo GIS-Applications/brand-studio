@@ -4,9 +4,10 @@ import { type Actor, requireDirection } from "../_shared/connect.ts";
 import { date, decodeImage, type Json, matricule, text } from "../_shared/validate.ts";
 import { putImage, removeFiles } from "./storage.ts";
 import { audit } from "./audit.ts";
+import { connectUserIdParam, dbDeps, type DirectoryDeps, verifyConnectLink } from "./directory.ts";
 
 const STAFF_COLUMNS =
-  "id, matricule, nom_complet, poste, departement, telephone, email, photo_path, statut, statut_effectif, date_expiration, created_at, updated_at";
+  "id, matricule, nom_complet, poste, departement, telephone, email, photo_path, statut, statut_effectif, date_expiration, created_at, updated_at, connect_user_id";
 
 interface StaffRow {
   id: string;
@@ -35,8 +36,12 @@ export async function listStaff() {
  * Création ou mise à jour d'un agent.
  * Le statut n'est PAS modifiable ici (constat E3) : un nouvel agent est ACTIF,
  * seule la Direction change ensuite le statut via staff.set_status.
+ *
+ * connect_user_id (facultatif) lie l'agent à un compte GIS Connect. Il n'est pris
+ * en compte qu'à la création, après vérification dans l'annuaire Connect ; à la
+ * mise à jour il est ignoré (les informations ne sont copiées qu'une fois).
  */
-export async function saveStaff(actor: Actor, body: Json) {
+export async function saveStaff(actor: Actor, body: Json, token: string, deps: DirectoryDeps = dbDeps) {
   const mat = matricule(body.matricule);
   const payload = {
     nom_complet: text(body, "nom_complet", "Le nom complet", { min: 2, max: 120, required: true }),
@@ -57,6 +62,10 @@ export async function saveStaff(actor: Actor, body: Json) {
     "Lecture de l'agent",
   ) as { id: string; photo_path: string | null } | null;
 
+  // Lien Connect : création uniquement, contrôlé avant tout envoi de photo.
+  const connectUserId = existing ? null : connectUserIdParam(body.connect_user_id);
+  if (connectUserId) await verifyConnectLink(token, connectUserId, deps);
+
   let photoPath = existing?.photo_path ?? null;
   const oldPhoto = photoPath;
   if (body.photo !== undefined && body.photo !== null) {
@@ -73,21 +82,26 @@ export async function saveStaff(actor: Actor, body: Json) {
     );
     id = existing.id;
   } else {
-    const inserted = check(
-      await db()
-        .from("gis_staff")
-        .insert({
-          ...payload,
-          matricule: mat,
-          photo_path: photoPath,
-          statut: "ACTIF",
-          created_by: actor.id,
-          created_by_name: actor.name,
-        })
-        .select("id")
-        .single(),
-      "Création de l'agent",
-    ) as { id: string };
+    const result = await db()
+      .from("gis_staff")
+      .insert({
+        ...payload,
+        matricule: mat,
+        photo_path: photoPath,
+        statut: "ACTIF",
+        connect_user_id: connectUserId,
+        created_by: actor.id,
+        created_by_name: actor.name,
+      })
+      .select("id")
+      .single();
+    if (result.error?.code === "23505" && connectUserId) {
+      // Création simultanée pour la même personne : l'index unique a tranché.
+      if (photoPath && photoPath !== oldPhoto) await removeFiles([photoPath]);
+      const other = await deps.linkedMatricule(connectUserId);
+      if (other) throw new HttpError(409, `Cette personne a déjà un badge (matricule ${other}).`, "ALREADY_BADGED");
+    }
+    const inserted = check(result, "Création de l'agent") as { id: string };
     id = inserted.id;
   }
 

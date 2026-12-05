@@ -9,6 +9,7 @@ import type {
   AuditResponse,
   BadgeVerification,
   DashboardResponse,
+  DirectoryPerson,
   DocType,
   DocumentRow,
   DocumentVerification,
@@ -99,6 +100,8 @@ export interface StaffInput {
   date_expiration: string;
   photo?: string | null;
   remove_photo?: boolean;
+  /** Compte GIS Connect à lier : pris en compte à la création seulement. */
+  connect_user_id?: string;
 }
 
 export interface CertificateInput {
@@ -151,6 +154,7 @@ export const studio = {
   dashboard: () => studioCall<DashboardResponse>("dashboard"),
   staffList: () => studioCall<{ staff: Staff[] }>("staff.list"),
   staffSave: (input: StaffInput) => studioCall<{ staff: Staff; created: boolean }>("staff.save", { ...input }),
+  directoryList: (search?: string) => studioCall<{ people: DirectoryPerson[] }>("directory.list", search ? { search } : {}),
   staffSetStatus: (matricule: string, statut: StaffStatus, motif?: string) =>
     studioCall<{ staff: Staff }>("staff.set_status", { matricule, statut, motif }),
   documentsList: (type_doc?: DocType) => studioCall<{ documents: DocumentRow[] }>("documents.list", { type_doc }),
