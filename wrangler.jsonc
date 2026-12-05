@@ -1,0 +1,17 @@
+// Cloudflare Workers : site statique (assets uniquement, aucun script).
+// Le front est construit par `npm run build` dans ./dist avant `wrangler deploy`.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // Nom du Worker existant (URL : https://brand-studio.gis-rdc.workers.dev).
+  "name": "brand-studio",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    // Toute URL inconnue renvoie index.html (200) : le routeur React prend le relais,
+    // y compris pour les liens QR /verifier/badge/… et /verifier/document?ref=…&h=…
+    "not_found_handling": "single-page-application"
+  },
+  "workers_dev": true,
+  "preview_urls": true,
+  "observability": { "enabled": true }
+}

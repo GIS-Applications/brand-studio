@@ -1,20 +1,10 @@
 /// <reference types="vitest/config" />
-import { defineConfig, loadEnv, type Plugin } from "vite";
+import { readFileSync } from "node:fs";
+import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
-import { buildHeadersFile } from "./build/headers.ts";
+import { assertCspAllows } from "./build/headers.ts";
 
 const REQUIRED = ["VITE_CONNECT_URL", "VITE_CONNECT_PUBLISHABLE_KEY", "VITE_FUNCTIONS_URL"] as const;
-
-/** Écrit dist/_headers (CSP + HSTS) pour Cloudflare Pages. */
-function cloudflareHeaders(env: Record<string, string>): Plugin {
-  return {
-    name: "gis-cloudflare-headers",
-    apply: "build",
-    generateBundle() {
-      this.emitFile({ type: "asset", fileName: "_headers", source: buildHeadersFile(env) });
-    },
-  };
-}
 
 export default defineConfig(({ mode }) => {
   const env = { ...loadEnv(mode, process.cwd(), "VITE_"), ...pickEnv(process.env) };
@@ -23,9 +13,11 @@ export default defineConfig(({ mode }) => {
     if (missing.length) {
       throw new Error(`Variables manquantes pour le build : ${missing.join(", ")} (voir .env.example).`);
     }
+    // public/_headers est copié tel quel dans dist/ : sa CSP doit couvrir les hôtes configurés.
+    assertCspAllows(readFileSync(new URL("./public/_headers", import.meta.url), "utf8"), env);
   }
   return {
-    plugins: [react(), cloudflareHeaders(env)],
+    plugins: [react()],
     build: {
       target: "es2022",
       sourcemap: false,

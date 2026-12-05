@@ -1,0 +1,23 @@
+# En-têtes de sécurité appliqués par les assets statiques de Cloudflare Workers
+# (même syntaxe que Cloudflare Pages). Vite copie ce fichier dans dist/.
+#
+# La CSP n'autorise que les deux projets Supabase utilisés par le front :
+#   - jpnrpeelvwpjqyltxfeo : GIS Connect (authentification) ;
+#   - tpsjddcjgeuzgvjlbqmb : GIS Projects (Edge Functions et URL signées du stockage).
+# Si VITE_CONNECT_URL ou VITE_FUNCTIONS_URL change, mettre à jour cette CSP :
+# le build échoue tant qu'un hôte configuré n'y figure pas.
+#
+# style-src 'unsafe-inline' : nécessaire aux exports (html2canvas injecte des
+# <style> dans la copie du document qu'il rastérise). Aucun script inline ni eval.
+
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tpsjddcjgeuzgvjlbqmb.supabase.co; font-src 'self' data:; connect-src 'self' https://jpnrpeelvwpjqyltxfeo.supabase.co https://tpsjddcjgeuzgvjlbqmb.supabase.co; frame-src 'self'; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: strict-origin-when-cross-origin
+  Cross-Origin-Opener-Policy: same-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()
+
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable

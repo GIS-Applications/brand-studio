@@ -12,3 +12,5 @@ Thumbs.db
 .idea/
 supabase/.temp/
 supabase/.branches/
+.wrangler/
+.dev.vars*

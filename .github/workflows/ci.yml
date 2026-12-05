@@ -21,6 +21,7 @@ jobs:
       VITE_CONNECT_URL: https://jpnrpeelvwpjqyltxfeo.supabase.co
       VITE_CONNECT_PUBLISHABLE_KEY: sb_publishable_q9ZsL2E-5eZtxP1PHJOx1w_K2gvjILM
       VITE_FUNCTIONS_URL: https://tpsjddcjgeuzgvjlbqmb.supabase.co/functions/v1
+      VITE_PUBLIC_APP_URL: https://brand-studio.gis-rdc.workers.dev
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -37,6 +38,8 @@ jobs:
           grep -q "Content-Security-Policy: default-src 'self'" dist/_headers
           grep -q "Strict-Transport-Security: max-age=31536000" dist/_headers
           ! grep -rq "dangerouslySetInnerHTML" src
+      - name: Configuration du Worker (sans publication)
+        run: npx wrangler deploy --dry-run
 
   functions:
     name: Edge Functions (Deno)

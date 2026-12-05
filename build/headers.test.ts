@@ -1,27 +1,37 @@
+// @vitest-environment node
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { buildHeadersFile, contentSecurityPolicy, httpsOrigin } from "./headers.ts";
+import { assertCspAllows, cspDirectives, httpsOrigin, parseHeaders } from "./headers.ts";
 
-const env = {
-  VITE_CONNECT_URL: "https://jpnrpeelvwpjqyltxfeo.supabase.co",
-  VITE_FUNCTIONS_URL: "https://tpsjddcjgeuzgvjlbqmb.supabase.co/functions/v1",
-};
+const file = readFileSync(new URL("../public/_headers", import.meta.url), "utf8");
+const global = parseHeaders(file).get("/*") ?? {};
+const csp = cspDirectives(global["Content-Security-Policy"] ?? "");
 
-describe("_headers Cloudflare", () => {
-  it("n'autorise que les deux projets Supabase en connect-src", () => {
-    const csp = contentSecurityPolicy(env);
-    expect(csp).toContain(
-      "connect-src 'self' https://jpnrpeelvwpjqyltxfeo.supabase.co https://tpsjddcjgeuzgvjlbqmb.supabase.co",
-    );
-    expect(csp).toContain("script-src 'self'");
-    expect(csp).not.toMatch(/script-src[^;]*unsafe/);
-    expect(csp).toContain("frame-ancestors 'none'");
-    expect(csp).toContain("object-src 'none'");
+const CONNECT = "https://jpnrpeelvwpjqyltxfeo.supabase.co";
+const PROJECTS = "https://tpsjddcjgeuzgvjlbqmb.supabase.co";
+
+describe("public/_headers (assets Cloudflare Workers)", () => {
+  it("applique une CSP stricte", () => {
+    expect(csp["default-src"]).toEqual(["'self'"]);
+    expect(csp["script-src"]).toEqual(["'self'"]);
+    expect(csp["connect-src"]).toEqual(["'self'", CONNECT, PROJECTS]);
+    expect(csp["img-src"]).toEqual(["'self'", "data:", "blob:", PROJECTS]);
+    expect(csp["frame-ancestors"]).toEqual(["'none'"]);
+    expect(csp["object-src"]).toEqual(["'none'"]);
+    expect(global["Content-Security-Policy"]).not.toContain("unsafe-eval");
   });
 
-  it("contient HSTS et le cache immuable des assets", () => {
-    const file = buildHeadersFile(env);
-    expect(file).toContain("Strict-Transport-Security: max-age=31536000; includeSubDomains");
-    expect(file).toContain("/assets/*\n  Cache-Control: public, max-age=31536000, immutable");
+  it("ajoute les en-têtes de durcissement", () => {
+    expect(global["X-Content-Type-Options"]).toBe("nosniff");
+    expect(global["Referrer-Policy"]).toBe("strict-origin-when-cross-origin");
+    expect(global["Permissions-Policy"]).toMatch(/camera=\(\)/);
+    expect(global["Strict-Transport-Security"]).toBe("max-age=31536000; includeSubDomains");
+    expect(parseHeaders(file).get("/assets/*")?.["Cache-Control"]).toBe("public, max-age=31536000, immutable");
+  });
+
+  it("autorise les hôtes de .env.example et refuse un hôte absent", () => {
+    expect(() => assertCspAllows(file, { VITE_CONNECT_URL: CONNECT, VITE_FUNCTIONS_URL: `${PROJECTS}/functions/v1` })).not.toThrow();
+    expect(() => assertCspAllows(file, { VITE_CONNECT_URL: "https://autre.supabase.co", VITE_FUNCTIONS_URL: `${PROJECTS}/functions/v1` })).toThrow(/connect-src/);
   });
 
   it("refuse une URL manquante ou non https", () => {

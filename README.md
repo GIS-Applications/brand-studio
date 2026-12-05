@@ -12,7 +12,7 @@ Dépôt : `gis-applications/brand-studio`.
 
 | Élément | Rôle |
 | --- | --- |
-| **Front** (`src/`) | React 19 + TypeScript, Vite, Tailwind compilé. Hébergé sur **Cloudflare Pages**. |
+| **Front** (`src/`) | React 19 + TypeScript, Vite, Tailwind compilé. Servi par le Worker Cloudflare **`brand-studio`** (assets statiques). |
 | **GIS Connect** (Supabase Auth du projet GIS Factura) | Connexion des utilisateurs. Le front n'obtient qu'un jeton de session. |
 | **Edge Functions** (`supabase/functions/`, projet GIS Projects) | `studio-api` (studio authentifié), `verify-badge` et `verify-document` (portails publics). |
 | **Base & fichiers** (GIS Projects) | Tables `gis_*`, bucket privé `gis-assets`, lus et écrits uniquement par les fonctions (service role). |
@@ -63,6 +63,7 @@ Prérequis : Node.js 22, Deno 2 (pour les fonctions).
 cp .env.example .env.local      # valeurs publiques, aucune clé secrète
 npm ci
 npm run dev                     # http://localhost:5173
+npm run build && npx wrangler dev   # le Worker en local, avec _headers et repli SPA
 ```
 
 | Commande | Effet |
@@ -70,7 +71,8 @@ npm run dev                     # http://localhost:5173
 | `npm run lint` | ESLint (interdit `dangerouslySetInnerHTML`, `innerHTML`, `eval`) |
 | `npm run typecheck` | TypeScript strict |
 | `npm test` | Vitest (front et génération des en-têtes) |
-| `npm run build` | Build de production dans `dist/`, avec `dist/_headers` |
+| `npm run build` | Build de production dans `dist/` (contrôle la CSP de `public/_headers`) |
+| `npx wrangler deploy --dry-run` | Vérifie la configuration du Worker sans rien publier |
 | `cd supabase/functions && deno task check / lint / test` | Fonctions Edge |
 
 La CI GitHub Actions (`.github/workflows/ci.yml`) exécute toutes ces étapes à chaque push et pull request.
@@ -90,19 +92,20 @@ une variable obligatoire manque.
 
 ---
 
-## 3. Déploiement du front (Cloudflare Pages)
+## 3. Déploiement du front (Cloudflare Workers)
 
-1. **Workers & Pages → Create → Pages → Connect to Git**, dépôt `gis-applications/brand-studio`.
-2. Réglages :
-   - Framework preset : `Vite` (ou `None`)
-   - Build command : `npm ci && npm run build`
-   - Build output directory : `dist`
-   - Variables d'environnement (Production et Preview) : les quatre `VITE_*` ci-dessus, et `NODE_VERSION=22`.
-3. Déployer. Le fichier `dist/_headers` est généré au build avec :
-   - une CSP stricte (`script-src 'self'`, `connect-src` limité à Connect et aux fonctions, `frame-ancestors 'none'`…) ;
-   - HSTS (`max-age=31536000; includeSubDomains`), `X-Frame-Options: DENY`, `nosniff`, `Permissions-Policy`.
+Le front est un site statique servi par le Worker `brand-studio`
+(<https://brand-studio.gis-rdc.workers.dev>), sans script : `wrangler.jsonc` publie `./dist` avec le
+repli « single-page-application », si bien que les liens QR `/verifier/badge/…` et
+`/verifier/document?ref=…&h=…` s'ouvrent en accès direct.
 
-Le routage SPA est assuré par Cloudflare Pages (pas de `404.html`), aucun `_redirects` n'est nécessaire.
+- Build : `npm ci && npm run build` (les variables `VITE_*` sont des **variables de build**).
+- Déploiement : `npx wrangler deploy` (wrangler est épinglé dans `devDependencies`).
+- En-têtes : `public/_headers` (copié dans `dist/`) : CSP stricte limitée aux deux projets Supabase,
+  HSTS, `nosniff`, `Referrer-Policy`, `Permissions-Policy`, `X-Frame-Options`. Le build échoue si un hôte
+  des variables `VITE_*` n'est pas autorisé par la CSP.
+
+Procédure complète du tableau de bord (Workers Builds) : [`docs/deploiement-cloudflare-workers.md`](docs/deploiement-cloudflare-workers.md).
 
 ---
 
@@ -163,8 +166,9 @@ src/
   public/       portails publics de vérification
   session/      session GIS Connect et rôle
   templates/    gabarits d'impression (props uniquement, rendus à taille fixe)
-build/          génération de _headers (CSP, HSTS)
-public/         favicon, logos, manifeste
+build/          contrôle de la CSP de public/_headers au build
+public/         favicon, logos, manifeste, _headers (en-têtes du Worker)
+wrangler.jsonc  configuration du Worker (assets statiques)
 supabase/
   functions/    studio-api, verify-badge, verify-document, _shared, tests
   migrations/   migration V2 (déjà appliquée)
