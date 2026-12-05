@@ -1,0 +1,12 @@
+{
+  "name": "GIS Brand & Print Studio",
+  "short_name": "GIS Studio",
+  "description": "Cartes de service, cartes de visite, certificats 3D, ordres de mission et vérification terrain — General Investment Services.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "lang": "fr",
+  "background_color": "#F4F6F9",
+  "theme_color": "#123466",
+  "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

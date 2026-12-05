@@ -1,131 +1,176 @@
-# GIS Brand & Print Studio (V2 Production)
+# GIS Brand & Print Studio (V2)
 
-Plateforme web interne de conception graphique, d'impression haute definition (300 DPI) et de controle terrain par QR Code concue pour **General Investment Services (GIS)** — Kinshasa, Republique Democratique du Congo.
+Studio interne de **General Investment Services (GIS)**, Kinshasa : badges CR80, cartes de visite,
+certificats sanitaires 3D et macarons, ordres de mission, fiches d'intervention signées, kit digital,
+base du personnel. Les documents sont émis et signés côté serveur et sont vérifiables publiquement par QR code.
 
----
-
-## 1. Identite Officielle Verrouillee
-
-* **Raison sociale :** General Investment Services (GIS)
-* **Charte graphique :** Rouge GIS (`#DC141E`) et Bleu Marine (`#123466`)
-* **Slogan :** *Cotoyez la qualite en faisant confiance a General Investment Services*
-* **Mentions legales :** RCCM `CD/KIN/RCCM/14-A-05630` | ID. NAT. `01-G4701-N54518E` | IMPOT `A0902274H`
-* **Poles d'expertise :** Nettoyage professionnel, Desinfection, Desinsectisation, Deratisation, Abattage d'arbres
+Dépôt : `gis-applications/brand-studio`.
 
 ---
 
-## 2. Arborescence du Depot
+## 1. Architecture
+
+| Élément | Rôle |
+| --- | --- |
+| **Front** (`src/`) | React 19 + TypeScript, Vite, Tailwind compilé. Servi par le Worker Cloudflare **`brand-studio`** (assets statiques). |
+| **GIS Connect** (Supabase Auth du projet GIS Factura) | Connexion des utilisateurs. Le front n'obtient qu'un jeton de session. |
+| **Edge Functions** (`supabase/functions/`, projet GIS Projects) | `studio-api` (studio authentifié), `verify-badge` et `verify-document` (portails publics). |
+| **Base & fichiers** (GIS Projects) | Tables `gis_*`, bucket privé `gis-assets`, lus et écrits uniquement par les fonctions (service role). |
+
+Le navigateur ne parle à aucune table : toutes les données passent par les Edge Functions, qui vérifient
+le jeton auprès de Connect (`connect.my_profile()`) à chaque appel.
+
+### Rôles
+
+| Rôle GIS Connect | Rôle studio | Accès |
+| --- | --- | --- |
+| `dg` | Direction | Tout, dont Paramètres, Journal d'audit, suspension de badge, annulation de document |
+| `supervisor`, `team_lead` | Opérateur | Création et impression |
+| autre rôle, compte inactif, mot de passe à changer | — | Refusé |
+
+### Routes
+
+| Route | Accès |
+| --- | --- |
+| `/` et modules (`/badge`, `/carte-visite`, `/certificat`, `/ordre-mission`, `/intervention`, `/registre`, `/kit`, `/agents`) | Connecté |
+| `/parametres`, `/audit` | Direction |
+| `/verifier`, `/verifier/badge/:matricule`, `/verifier/document?ref=…&h=…` | Public, toujours interrogé côté serveur |
+
+L'ancien format `/#verifier?matricule=…` est redirigé vers `/verifier/badge/…`.
+
+### Documents et QR
+
+- Certificats, macarons, ordres de mission et fiches d'intervention reçoivent leur **référence du serveur**
+  (`GIS-3D-AAAA-NNN`, `GIS-MAC-…`, `GIS-OM-…`, `GIS-INT-…`) et une empreinte HMAC-SHA256.
+- Le QR pointe vers `/verifier/document?ref=…&h=…` ; le **code court** `XXXX-XXXX-XXXX` est imprimé sous
+  le QR pour une saisie manuelle sur `/verifier`.
+- Aucun PNG/PDF n'est exportable avant l'attribution de la référence.
+
+### Exports d'impression
+
+Chaque gabarit est rendu hors écran à **taille fixe**, puis rastérisé à la taille exacte du format
+physique à **300 DPI** (CR80 : 1011 × 638 px, A4 : 2480 × 3508 px). Les PNG déclarent 300 DPI (bloc `pHYs`)
+et les PDF ont les dimensions exactes en millimètres. La planche A4 place 8 badges avec traits de coupe et
+verso en miroir. Le visuel WhatsApp fait 1080 × 1080 px.
+
+---
+
+## 2. Développement
+
+Prérequis : Node.js 22, Deno 2 (pour les fonctions).
+
+```bash
+cp .env.example .env.local      # valeurs publiques, aucune clé secrète
+npm ci
+npm run dev                     # http://localhost:5173
+npm run build && npx wrangler dev   # le Worker en local, avec _headers et repli SPA
+```
+
+| Commande | Effet |
+| --- | --- |
+| `npm run lint` | ESLint (interdit `dangerouslySetInnerHTML`, `innerHTML`, `eval`) |
+| `npm run typecheck` | TypeScript strict |
+| `npm test` | Vitest (front et génération des en-têtes) |
+| `npm run build` | Build de production dans `dist/` (contrôle la CSP de `public/_headers`) |
+| `npx wrangler deploy --dry-run` | Vérifie la configuration du Worker sans rien publier |
+| `cd supabase/functions && deno task check / lint / test` | Fonctions Edge |
+
+La CI GitHub Actions (`.github/workflows/ci.yml`) exécute toutes ces étapes à chaque push et pull request.
+
+### Configuration (`VITE_*`)
+
+| Variable | Contenu |
+| --- | --- |
+| `VITE_CONNECT_URL` | URL du projet GIS Connect (GIS Factura) |
+| `VITE_CONNECT_PUBLISHABLE_KEY` | Clé publiable de GIS Connect (publique par nature) |
+| `VITE_FUNCTIONS_URL` | `https://<projet GIS Projects>.supabase.co/functions/v1` |
+| `VITE_PUBLIC_APP_URL` | URL publique du studio, utilisée dans les QR (vide : origine courante) |
+
+Ces valeurs sont lues **au build**. Aucune clé n'est saisie dans l'interface ni stockée dans le navigateur ;
+seule la session GIS Connect est conservée par le client Supabase Auth. Le build de production échoue si
+une variable obligatoire manque.
+
+---
+
+## 3. Déploiement du front (Cloudflare Workers)
+
+Le front est un site statique servi par le Worker `brand-studio`
+(<https://brand-studio.gis-rdc.workers.dev>), sans script : `wrangler.jsonc` publie `./dist` avec le
+repli « single-page-application », si bien que les liens QR `/verifier/badge/…` et
+`/verifier/document?ref=…&h=…` s'ouvrent en accès direct.
+
+- Build : `npm ci && npm run build` (les variables `VITE_*` sont des **variables de build**).
+- Déploiement : `npx wrangler deploy` (wrangler est épinglé dans `devDependencies`).
+- En-têtes : `public/_headers` (copié dans `dist/`) : CSP stricte limitée aux deux projets Supabase,
+  HSTS, `nosniff`, `Referrer-Policy`, `Permissions-Policy`, `X-Frame-Options`. Le build échoue si un hôte
+  des variables `VITE_*` n'est pas autorisé par la CSP.
+
+Procédure complète du tableau de bord (Workers Builds) : [`docs/deploiement-cloudflare-workers.md`](docs/deploiement-cloudflare-workers.md).
+
+---
+
+## 4. Edge Functions (projet GIS Projects)
+
+### Secrets
+
+Les fonctions lisent ces secrets (Dashboard → Edge Functions → Secrets, ou `supabase secrets set`) :
+
+| Secret | Obligatoire | Contenu |
+| --- | --- | --- |
+| `CONNECT_URL` | oui | URL du projet GIS Connect |
+| `CONNECT_ANON_KEY` | oui | Clé publiable/anon de GIS Connect |
+| `GIS_SIGNING_SECRET` | oui | Secret HMAC aléatoire, **48 caractères minimum** (ex. `openssl rand -base64 48`) |
+| `GIS_ALLOWED_ORIGINS` | conseillé | Origines autorisées pour `studio-api`, séparées par des virgules |
+| `GIS_NOTIFY_EMAIL`, `GIS_FROM_EMAIL`, `RESEND_API_KEY` ou `BREVO_API_KEY` | non | Alerte e-mail à chaque émission |
+
+`SUPABASE_URL` et `SUPABASE_SERVICE_ROLE_KEY` sont fournis automatiquement par Supabase.
+Changer `GIS_SIGNING_SECRET` invalide les QR de tous les documents déjà émis.
+
+### Déploiement
+
+Les trois fonctions vérifient elles-mêmes l'appelant (`verify_jwt = false` dans `supabase/config.toml`) :
+
+```bash
+supabase functions deploy studio-api --no-verify-jwt --project-ref tpsjddcjgeuzgvjlbqmb
+supabase functions deploy verify-badge --no-verify-jwt --project-ref tpsjddcjgeuzgvjlbqmb
+supabase functions deploy verify-document --no-verify-jwt --project-ref tpsjddcjgeuzgvjlbqmb
+```
+
+---
+
+## 5. Base de données : ne pas lancer `supabase db push`
+
+GIS Projects est **partagé** avec d'autres applications (GIS Appro, portail de demandes…) qui ont leurs
+propres migrations distantes. Depuis ce dépôt :
+
+- **ne lancez jamais** `supabase db push` ni `supabase migration repair` : l'historique distant contient
+  des migrations d'autres applications, absentes d'ici ;
+- la seule migration du studio est `supabase/migrations/20261205120429_brand_studio_v2.sql`, déjà appliquée
+  sous cette version ;
+- les migrations V1 sont conservées dans `supabase/legacy/` pour mémoire et ne doivent pas être rejouées ;
+- toute nouvelle évolution du schéma s'applique comme migration ciblée (SQL Editor ou `apply_migration`),
+  puis son fichier est ajouté ici sous la version attribuée par Supabase.
+
+Objets à ne jamais modifier depuis ce dépôt : `appro_*`, `demandes`, `prospects`, `services`, `profiles`,
+`limites_envoi`, `compteurs_reference` et la fonction `soumettre-demande`.
+
+---
+
+## 6. Arborescence
 
 ```text
-gis-brand-studio/
-|-- index.html                                           # Application SPA (9 modules + portail public #verifier)
-|-- css/
-|   `-- styles.css                                       # Design system GIS, retournement 3D, calques imprimerie
-|-- js/
-|   `-- app.js                                           # Logique metier, export PNG/PDF, QR, signatures, Supabase
-|-- assets/
-|   |-- logo-gis-officiel.png                            # Logo officiel GIS haute resolution
-|   |-- logo-gis.svg                                     # Logo vectoriel GIS
-|   `-- favicon.svg                                      # Icone navigateur et PWA
-|-- supabase/
-|   |-- config.toml                                      # Configuration CLI Supabase
-|   |-- migrations/
-|   |   |-- 20261204000001_gis_studio_schema.sql         # Tables gis_*, numerotation atomique & triggers
-|   |   `-- 20261204000002_gis_studio_rls_storage.sql    # Politiques RLS strictes (Direction/Admin) & Bucket Storage
-|   `-- functions/
-|       |-- _shared/cors.ts                              # En-tetes CORS & reponses JSON securisees
-|       |-- verify-badge/index.ts                        # Edge Function 1 : Controle QR public + journalisation audit
-|       `-- issue-document/index.ts                      # Edge Function 2 : Emission certifiee HMAC-SHA256 + alerte mail
-|-- manifest.json                                        # Configuration PWA Android
-|-- _headers                                             # En-tetes de securite Cloudflare Pages
-|-- .env.example                                         # Modele des secrets Edge Functions
-|-- .gitignore
-|-- deploy-github.ps1                                    # Script PowerShell d'envoi vers GitHub
-`-- README.md
+src/
+  components/   interface (menu, formulaires, aperçu 3D, signature tactile)
+  lib/          API, authentification, URL, export 300 DPI, PNG, vCard, QR
+  pages/        modules du studio
+  public/       portails publics de vérification
+  session/      session GIS Connect et rôle
+  templates/    gabarits d'impression (props uniquement, rendus à taille fixe)
+build/          contrôle de la CSP de public/_headers au build
+public/         favicon, logos, manifeste, _headers (en-têtes du Worker)
+wrangler.jsonc  configuration du Worker (assets statiques)
+supabase/
+  functions/    studio-api, verify-badge, verify-document, _shared, tests
+  migrations/   migration V2 (déjà appliquée)
+  legacy/       migrations V1 (non appliquées)
 ```
-
----
-
-## 3. Modules Front-End Inclus
-
-1. **Tableau de Bord & Verrouillage PIN :** Indicateurs cles (agents actifs, certificats, missions, fiches), journal d'activite et bascule *Administration / Direction Generale* (PIN par defaut : `2026`).
-2. **Carte de Service PVC (CR80 — 85,6 x 54 mm) :** Verticale ou horizontale, 3 themes GIS, studio photo avec recadrage par glisser-deposer, calques imprimerie (fonds perdus, zone de securite, traits de coupe), QR Code de verification et export PNG 300 DPI / PDF calibre Recto-Verso.
-3. **Carte de Visite Corporate (85 x 55 mm) :** 3 modeles executifs, QR Code **vCard 3.0** lisible hors ligne, export PDF imprimeur Recto-Verso.
-4. **Certificat Sanitaire 3D & Macaron Vitrine :** Numerotation sequentielle automatique (`GIS-3D-2026-XXX`), cachet officiel et visa Direction.
-5. **Ordre de Mission A4 :** En-tete officiel, selection directe des agents actifs depuis la base du personnel, export PDF A4.
-6. **Fiche d'Intervention Terrain Tactile :** Formulaire mobile/tablette avec double zone de signature tactile (Client + Superviseur GIS) et export rapport PDF A4.
-7. **Kit Digital :** Signature email HTML (copie riche directe pour Gmail / Outlook) et generateur de visuels carres `1080 x 1080 px` pour WhatsApp Business.
-8. **Base Agents & Planche d'Impression A4 :** Gestion du personnel (`ACTIF`, `SUSPENDU`, `EXPIRE`) et generation de planches A4 de 8 badges avec traits de coupe.
-9. **Portail Public de Verification (`#verifier?matricule=GIS-2026-001`) :** Controle en temps reel par smartphone sur le terrain via l'Edge Function `verify-badge`.
-
----
-
-## 4. Guide de Deploiement Pas a Pas
-
-### Etape 1 : Pousser le projet sur GitHub (Windows PowerShell)
-
-1. Creez un nouveau depot prive nomme `gis-brand-studio` dans votre organisation GitHub (`Mayelixs-tech`).
-2. Decompressez l'archive dans votre dossier local (exemple : `A:\GIS-Brand-Studio`).
-3. Ouvrez **PowerShell** et executez :
-
-```powershell
-Set-Location "A:\GIS-Brand-Studio"
-.\deploy-github.ps1 -RepoUrl "https://github.com/Mayelixs-tech/gis-brand-studio.git"
-```
-
-*(Vous pouvez egalement deposer directement les fichiers via l'interface web GitHub : **Add file -> Upload files**).*
-
-### Etape 2 : Deployer le Front-End sur Cloudflare Pages
-
-1. Ouvrez **Cloudflare Dashboard -> Workers & Pages -> Create -> Pages -> Connect to Git**.
-2. Selectionnez le depot `Mayelixs-tech/gis-brand-studio`.
-3. Reglages de compilation :
-   * **Framework preset :** `None`
-   * **Build command :** *(laisser vide)*
-   * **Build output directory :** `/`
-4. Cliquez sur **Save and Deploy**. L'application est immediatement fonctionnelle (avec persistance locale de secours).
-
-### Etape 3 : Appliquer les Migrations SQL RLS sur Supabase
-
-Toutes les tables utilisent le prefixe `gis_` afin de cohabiter proprement dans un projet Supabase partage.
-
-**Option A — Via le Tableau de Bord Supabase (SQL Editor) :**
-1. Ouvrez **SQL Editor -> New Query** et executez `supabase/migrations/20261204000001_gis_studio_schema.sql`.
-2. Executez ensuite `supabase/migrations/20261204000002_gis_studio_rls_storage.sql`.
-
-**Option B — Via Supabase CLI (PowerShell) :**
-```powershell
-supabase login
-supabase link --project-ref VOTRE_PROJECT_REF
-supabase db push
-```
-
-### Etape 4 : Deployer les 2 Edge Functions TypeScript
-
-Configurez d'abord les secrets de signature (et optionnellement votre cle Resend ou Brevo pour recevoir une notification email a chaque emission) :
-
-```powershell
-supabase secrets set GIS_SIGNING_SECRET="votre-cle-secrete-aleatoire-32-caracteres"
-supabase secrets set GIS_DIRECTION_PIN="2026"
-
-# Optionnel : alertes email automatiques (Resend ou Brevo)
-supabase secrets set GIS_NOTIFY_EMAIL="direction@gis-rdc.com"
-supabase secrets set RESEND_API_KEY="re_xxxxxxxxxxxx"
-```
-
-Deployez ensuite les deux fonctions :
-
-```powershell
-supabase functions deploy verify-badge --no-verify-jwt
-supabase functions deploy issue-document --no-verify-jwt
-```
-
-### Etape 5 : Relier l'Interface au Backend Supabase
-
-1. Ouvrez votre URL **Cloudflare Pages**.
-2. Cliquez sur **Parametres & Supabase** en bas de la barre laterale.
-3. Renseignez :
-   * L'adresse physique exacte du siege de GIS a Kinshasa
-   * Votre `Supabase Project URL` et votre cle `anon public`
-   * (Optionnel) Votre cachet humide et la signature de la Direction Generale en PNG transparent
-4. Enregistrez puis cliquez sur **Synchroniser**.

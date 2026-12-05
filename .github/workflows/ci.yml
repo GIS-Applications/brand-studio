@@ -1,0 +1,57 @@
+name: CI
+
+on:
+  push:
+    branches: [main, platform-v2]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  front:
+    name: Front (lint, types, tests, build)
+    runs-on: ubuntu-latest
+    env:
+      # Valeurs publiques (aucun secret) : celles de .env.example.
+      VITE_CONNECT_URL: https://jpnrpeelvwpjqyltxfeo.supabase.co
+      VITE_CONNECT_PUBLISHABLE_KEY: sb_publishable_q9ZsL2E-5eZtxP1PHJOx1w_K2gvjILM
+      VITE_FUNCTIONS_URL: https://tpsjddcjgeuzgvjlbqmb.supabase.co/functions/v1
+      VITE_PUBLIC_APP_URL: https://brand-studio.gis-rdc.workers.dev
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint -- --max-warnings 0
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - name: Vérifier les en-têtes de sécurité générés
+        run: |
+          grep -q "Content-Security-Policy: default-src 'self'" dist/_headers
+          grep -q "Strict-Transport-Security: max-age=31536000" dist/_headers
+          ! grep -rq "dangerouslySetInnerHTML" src
+      - name: Configuration du Worker (sans publication)
+        run: npx wrangler deploy --dry-run
+
+  functions:
+    name: Edge Functions (Deno)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: supabase/functions
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - run: deno task check
+      - run: deno task lint
+      - run: deno task test
