@@ -1,4 +1,5 @@
-# Configuration locale et deploiement Supabase CLI - GIS Brand & Print Studio
+# Configuration Supabase CLI - GIS Brand & Print Studio
+# Projet cible : GIS Projects (tpsjddcjgeuzgvjlbqmb)
 project_id = "gis-brand-studio"
 
 [api]
@@ -9,10 +10,17 @@ max_rows = 1000
 
 [db]
 port = 54322
-major_version = 15
+major_version = 17
 
+# Les trois fonctions vérifient elles-mêmes l'appelant :
+# - verify-badge et verify-document sont publiques (QR scannés par des tiers) ;
+# - studio-api reçoit un jeton GIS Connect (autre projet), que la passerelle de
+#   GIS Projects ne saurait pas valider. La fonction le vérifie auprès de Connect.
 [functions.verify-badge]
 verify_jwt = false
 
-[functions.issue-document]
+[functions.verify-document]
+verify_jwt = false
+
+[functions.studio-api]
 verify_jwt = false
