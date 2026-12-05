@@ -45,6 +45,18 @@ export interface Staff {
   date_expiration: string;
   created_at: string;
   updated_at: string;
+  /** Compte GIS Connect lié à la création (null : agent saisi manuellement). */
+  connect_user_id: string | null;
+}
+
+/** Personne de l'annuaire GIS Connect (action directory.list). */
+export interface DirectoryPerson {
+  id: string;
+  full_name: string;
+  job_title: string | null;
+  email: string | null;
+  already_badged: boolean;
+  matricule: string | null;
 }
 
 export interface MissionAgent {

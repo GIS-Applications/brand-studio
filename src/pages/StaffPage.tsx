@@ -1,11 +1,13 @@
 import { useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import { DirectoryPicker, NewAgentChoice } from "../components/DirectoryPicker.tsx";
 import { Button, Card, Modal, Notice, SelectField, Spinner, StatusPill, TextAreaField, TextField } from "../components/ui.tsx";
 import { studio } from "../lib/api.ts";
 import { SHEET_CAPACITY } from "../lib/export.ts";
 import { addDays, initials, todayKinshasa } from "../lib/format.ts";
 import { useBusy, useStaffList } from "../lib/hooks.ts";
 import { ACCEPT_ATTR, prepareImage } from "../lib/image.ts";
+import { type ConnectPrefill, prefillFromConnect, staffWithMatricule } from "../lib/staffForm.ts";
 import type { Staff, StaffStatus } from "../lib/types.ts";
 import { badgeVerifyPath, isValidEmail, isValidMatricule, normalizeMatricule, safeImageSrc } from "../lib/urls.ts";
 import { useSession } from "../session/SessionProvider.tsx";
@@ -21,7 +23,10 @@ export default function StaffPage() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [sheetTheme, setSheetTheme] = useState<BadgeTheme>("navy");
   const [progress, setProgress] = useState<string | null>(null);
-  const [editing, setEditing] = useState<Staff | "new" | null>(null);
+  // Fiche ouverte : agent existant, ou création (préremplie ou non depuis GIS Connect).
+  const [editing, setEditing] = useState<Staff | { prefill: ConnectPrefill | null } | null>(null);
+  // Étape avant la création : choix de la source, puis annuaire GIS Connect.
+  const [creating, setCreating] = useState<"choose" | "connect" | null>(null);
   const [statusFor, setStatusFor] = useState<Staff | null>(null);
 
   const rows = useMemo(() => {
@@ -64,7 +69,7 @@ export default function StaffPage() {
               onChange={(e) => setQuery(e.target.value)}
               className="w-52 rounded-lg border border-slate-300 px-3 py-1.5 text-xs"
             />
-            <Button onClick={() => setEditing("new")}>+ Nouvel agent</Button>
+            <Button onClick={() => setCreating("choose")}>+ Nouvel agent</Button>
           </div>
         }
       >
@@ -130,7 +135,10 @@ export default function StaffPage() {
                             <div className="flex h-8 w-8 items-center justify-center rounded-full bg-gisNavy/10 text-[11px] font-bold text-gisNavy">{initials(s.nom_complet)}</div>
                           )}
                           <div>
-                            <div className="font-semibold text-slate-800">{s.nom_complet}</div>
+                            <div className="font-semibold text-slate-800">
+                              {s.nom_complet}
+                              {s.connect_user_id ? <ConnectPill /> : null}
+                            </div>
                             <div className="text-[10px] text-slate-500">{s.telephone ?? ""}</div>
                           </div>
                         </div>
@@ -169,9 +177,34 @@ export default function StaffPage() {
         {!isDirection ? <p className="mt-3 text-[11px] text-slate-500">Seule la Direction générale peut suspendre ou réactiver un badge.</p> : null}
       </Card>
 
+      {creating === "choose" ? (
+        <NewAgentChoice
+          onConnect={() => setCreating("connect")}
+          onManual={() => {
+            setCreating(null);
+            setEditing({ prefill: null });
+          }}
+          onClose={() => setCreating(null)}
+        />
+      ) : null}
+      {creating === "connect" ? (
+        <DirectoryPicker
+          onPick={(person) => {
+            setCreating(null);
+            setEditing({ prefill: prefillFromConnect(person) });
+          }}
+          onManual={() => {
+            setCreating(null);
+            setEditing({ prefill: null });
+          }}
+          onClose={() => setCreating(null)}
+        />
+      ) : null}
       {editing ? (
         <StaffForm
-          agent={editing === "new" ? null : editing}
+          agent={"prefill" in editing ? null : editing}
+          prefill={"prefill" in editing ? editing.prefill : null}
+          staff={staff}
           onClose={() => setEditing(null)}
           onSaved={(s) => {
             upsert(s);
@@ -194,16 +227,36 @@ export default function StaffPage() {
   );
 }
 
-function StaffForm({ agent, onClose, onSaved }: { agent: Staff | null; onClose: () => void; onSaved: (s: Staff) => void }) {
+function ConnectPill() {
+  return (
+    <span title="Lié à GIS Connect" className="ml-1.5 rounded-full bg-gisNavy/10 px-1.5 py-0.5 align-middle text-[9px] font-semibold uppercase tracking-wide text-gisNavy">
+      GIS Connect
+    </span>
+  );
+}
+
+function StaffForm({
+  agent,
+  prefill,
+  staff,
+  onClose,
+  onSaved,
+}: {
+  agent: Staff | null;
+  prefill: ConnectPrefill | null;
+  staff: Staff[];
+  onClose: () => void;
+  onSaved: (s: Staff) => void;
+}) {
   const { busy, run } = useBusy();
   const file = useRef<HTMLInputElement>(null);
   const [form, setForm] = useState({
     matricule: agent?.matricule ?? "",
-    nom_complet: agent?.nom_complet ?? "",
-    poste: agent?.poste ?? "",
+    nom_complet: agent?.nom_complet ?? prefill?.nom_complet ?? "",
+    poste: agent?.poste ?? prefill?.poste ?? "",
     departement: agent?.departement ?? DEPARTEMENTS[0],
     telephone: agent?.telephone ?? "",
-    email: agent?.email ?? "",
+    email: agent?.email ?? prefill?.email ?? "",
     date_expiration: agent?.date_expiration ?? addDays(todayKinshasa(), 365),
   });
   const [photo, setPhoto] = useState<{ src: string | null; changed: boolean }>({ src: safeImageSrc(agent?.photo_url) ?? null, changed: false });
@@ -211,8 +264,12 @@ function StaffForm({ agent, onClose, onSaved }: { agent: Staff | null; onClose: 
 
   async function save() {
     const matricule = normalizeMatricule(form.matricule);
+    // Une création sur un matricule existant écraserait la fiche de cet agent.
+    const taken = agent ? undefined : staffWithMatricule(staff, matricule);
     const problem = !isValidMatricule(matricule)
       ? "Matricule invalide (lettres, chiffres et tirets, 3 à 40 caractères)."
+      : taken
+        ? `Le matricule ${matricule} est déjà attribué à ${taken.nom_complet}. Ouvrez sa fiche pour la modifier.`
       : form.nom_complet.trim().length < 2 || form.poste.trim().length < 2
         ? "Nom et fonction sont obligatoires."
         : form.email && !isValidEmail(form.email)
@@ -232,6 +289,7 @@ function StaffForm({ agent, onClose, onSaved }: { agent: Staff | null; onClose: 
               email: form.email || undefined,
               photo: photo.changed ? photo.src : undefined,
               remove_photo: photo.changed && !photo.src ? true : undefined,
+              connect_user_id: !agent && prefill ? prefill.connect_user_id : undefined,
             }),
       (r) => (r.created ? `Agent ${matricule} créé (statut ACTIF).` : `Agent ${matricule} mis à jour.`),
     );
@@ -289,6 +347,17 @@ function StaffForm({ agent, onClose, onSaved }: { agent: Staff | null; onClose: 
           }}
         />
       </div>
+      {!agent && prefill ? (
+        <Notice>
+          <strong>Lié à GIS Connect</strong> : {prefill.connect_name}. Le nom, la fonction et l'e-mail ont été repris une seule fois et restent modifiables. Complétez le matricule, le
+          département, le téléphone, la photo et la date d'expiration.
+        </Notice>
+      ) : null}
+      {agent?.connect_user_id ? (
+        <Notice>
+          <strong>Lié à GIS Connect.</strong> Les informations ont été copiées à la création ; elles ne sont pas synchronisées avec GIS Connect.
+        </Notice>
+      ) : null}
       {!agent ? <Notice>Un nouvel agent est créé avec le statut ACTIF. Seule la Direction peut ensuite le suspendre.</Notice> : null}
     </Modal>
   );

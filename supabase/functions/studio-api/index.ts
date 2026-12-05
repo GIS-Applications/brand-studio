@@ -5,13 +5,15 @@
 //
 // Remplace issue-document et le PIN Direction (constats C1, C2, E3, E6).
 // Rôles : dg = direction ; supervisor, team_lead = operateur.
+// directory.list : annuaire GIS Connect pour préremplir la création d'un agent.
 // ============================================================================
 
 import { HttpError, serve } from "../_shared/http.ts";
-import { requireActor, requireDirection } from "../_shared/connect.ts";
+import { requireDirection, requireSession } from "../_shared/connect.ts";
 import { check, db, rateLimit } from "../_shared/db.ts";
 import { obj } from "../_shared/validate.ts";
 import { listStaff, saveStaff, setStaffStatus } from "./staff.ts";
+import { listDirectory } from "./directory.ts";
 import { cancelDocument, issueDocument, listDocuments, listInterventions, saveIntervention } from "./documents.ts";
 import { getSettings, updateSettings } from "./settings.ts";
 
@@ -76,7 +78,7 @@ async function auditTrail() {
 }
 
 serve({ publicEndpoint: false, methods: ["POST"], name: "studio-api" }, async (req) => {
-  const actor = await requireActor(req);
+  const { actor, token } = await requireSession(req);
   await rateLimit("studio-api", actor.id, 240, 60);
 
   const length = Number(req.headers.get("content-length") ?? "0");
@@ -95,7 +97,9 @@ serve({ publicEndpoint: false, methods: ["POST"], name: "studio-api" }, async (r
     case "staff.list":
       return await listStaff();
     case "staff.save":
-      return await saveStaff(actor, body);
+      return await saveStaff(actor, body, token);
+    case "directory.list":
+      return await listDirectory(token, body);
     case "staff.set_status":
       return await setStaffStatus(actor, body);
     case "documents.list":
