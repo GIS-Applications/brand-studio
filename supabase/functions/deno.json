@@ -1,0 +1,15 @@
+{
+  "tasks": {
+    "check": "deno check --allow-import studio-api/index.ts verify-badge/index.ts verify-document/index.ts",
+    "test": "deno test --allow-env --allow-import tests/",
+    "lint": "deno lint"
+  },
+  "lint": {
+    "rules": {
+      "exclude": ["no-explicit-any", "no-import-prefix"]
+    }
+  },
+  "fmt": {
+    "lineWidth": 120
+  }
+}

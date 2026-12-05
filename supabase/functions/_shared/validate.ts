@@ -23,6 +23,7 @@ export function text(body: Json, key: string, label: string, opts: { min?: numbe
   }
   if (typeof raw !== "string") throw new HttpError(400, `${label} : format invalide.`);
   // Retire les caractères de contrôle (sauf saut de ligne) et normalise les espaces.
+  // deno-lint-ignore no-control-regex -- retrait volontaire des caractères de contrôle
   const value = raw.replace(/[\u0000-\u0009\u000B-\u001F\u007F]/g, "").trim();
   if (!value) {
     if (opts.required) throw new HttpError(400, `${label} est obligatoire.`);

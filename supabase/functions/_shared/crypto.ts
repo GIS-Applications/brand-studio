@@ -1,5 +1,19 @@
 // Empreintes HMAC-SHA256 des documents officiels et utilitaires cryptographiques.
 
+import { HttpError, requireEnv } from "./http.ts";
+
+export const MIN_SECRET_LENGTH = 48;
+
+/** Secret de signature des documents : obligatoire, au moins 48 caractères, aucune valeur de repli. */
+export function signingSecret(): string {
+  const secret = requireEnv("GIS_SIGNING_SECRET");
+  if (secret.length < MIN_SECRET_LENGTH) {
+    console.error(`GIS_SIGNING_SECRET trop court (${secret.length} < ${MIN_SECRET_LENGTH}).`);
+    throw new HttpError(500, "Service mal configuré. Contactez l'administrateur.");
+  }
+  return secret;
+}
+
 const enc = new TextEncoder();
 
 function toHex(buf: ArrayBuffer): string {

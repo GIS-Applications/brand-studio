@@ -7,16 +7,16 @@
 // - Réponse minimale : aucune donnée de contact de l'agent.
 // ============================================================================
 
-import { clientIp, HttpError, requireEnv, serve } from "../_shared/http.ts";
+import { clientIp, HttpError, serve } from "../_shared/http.ts";
 import { db, maybePurge, rateLimit, signedUrls, todayKinshasa } from "../_shared/db.ts";
-import { ipFingerprint } from "../_shared/crypto.ts";
+import { ipFingerprint, signingSecret } from "../_shared/crypto.ts";
 import { MATRICULE_RE } from "../_shared/validate.ts";
 import { loadCompany } from "../_shared/company.ts";
 
 type BadgeStatus = "VALIDE" | "SUSPENDU" | "EXPIRE" | "INTROUVABLE";
 
 serve({ publicEndpoint: true, methods: ["GET"], name: "verify-badge" }, async (req) => {
-  const secret = requireEnv("GIS_SIGNING_SECRET");
+  const secret = signingSecret();
   const matricule = (new URL(req.url).searchParams.get("matricule") ?? "").trim().toUpperCase();
   if (!MATRICULE_RE.test(matricule)) {
     throw new HttpError(400, "Matricule invalide.");

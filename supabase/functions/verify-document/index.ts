@@ -10,9 +10,9 @@
 // sans le secret est détectée.
 // ============================================================================
 
-import { clientIp, HttpError, requireEnv, serve } from "../_shared/http.ts";
+import { clientIp, HttpError, serve } from "../_shared/http.ts";
 import { db, maybePurge, rateLimit, todayKinshasa } from "../_shared/db.ts";
-import { documentMessage, hmacHex, ipFingerprint, normalizeShortCode, timingSafeEqual } from "../_shared/crypto.ts";
+import { documentMessage, hmacHex, ipFingerprint, normalizeShortCode, signingSecret, timingSafeEqual } from "../_shared/crypto.ts";
 import { DOC_REF_RE } from "../_shared/validate.ts";
 import { loadCompany } from "../_shared/company.ts";
 
@@ -33,7 +33,7 @@ interface DocRow {
 }
 
 serve({ publicEndpoint: true, methods: ["GET"], name: "verify-document" }, async (req) => {
-  const secret = requireEnv("GIS_SIGNING_SECRET");
+  const secret = signingSecret();
   const params = new URL(req.url).searchParams;
   const ref = (params.get("ref") ?? "").trim().toUpperCase();
   const fullHash = (params.get("h") ?? "").trim().toLowerCase();

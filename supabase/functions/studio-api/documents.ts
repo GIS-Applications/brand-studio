@@ -1,7 +1,7 @@
 import { check, db, signedUrls, todayKinshasa } from "../_shared/db.ts";
-import { HttpError, requireEnv } from "../_shared/http.ts";
+import { HttpError } from "../_shared/http.ts";
 import { type Actor, requireDirection } from "../_shared/connect.ts";
-import { documentMessage, hmacHex, shortCode } from "../_shared/crypto.ts";
+import { documentMessage, hmacHex, shortCode, signingSecret } from "../_shared/crypto.ts";
 import { date, decodeImage, DOC_REF_RE, escapeHtml, type Json, matricule, text, textList } from "../_shared/validate.ts";
 import { putImage } from "./storage.ts";
 import { audit } from "./audit.ts";
@@ -92,7 +92,7 @@ export async function issueDocument(actor: Actor, body: Json) {
 
   const reference = await nextReference(typeDoc);
   const hash = await hmacHex(
-    requireEnv("GIS_SIGNING_SECRET"),
+    signingSecret(),
     documentMessage({ reference, type_doc: typeDoc, client_nom: clientNom, date_intervention: dateIntervention }),
   );
 
@@ -198,7 +198,7 @@ export async function saveIntervention(actor: Actor, body: Json) {
 
   const reference = await nextReference("INTERVENTION");
   const hash = await hmacHex(
-    requireEnv("GIS_SIGNING_SECRET"),
+    signingSecret(),
     documentMessage({ reference, type_doc: "INTERVENTION", client_nom: clientNom, date_intervention: dateIntervention }),
   );
 
