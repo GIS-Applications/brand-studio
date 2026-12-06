@@ -251,8 +251,6 @@ bucket sont ressaisis par la Direction (étape 12) plutôt que copiés d'un proj
 - Les tables `gis_*`, la vue `gis_staff_effective`, les fonctions `gis_*` et le bucket `gis-assets`. Regarder son
   unique fichier avant de le supprimer.
 - Les secrets des Edge Functions de ce projet.
-- Sur la base partagée, la copie fermée `public.gis_studio_*` laissée en place le 05/12 (aucun droit pour `anon` ni
-  `authenticated`). Elle est dans le schéma `public`, hors `brand` : sa suppression relève de ta décision.
 
 ## 8. Questions pour Kay
 
