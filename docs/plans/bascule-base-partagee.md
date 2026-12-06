@@ -16,7 +16,7 @@
 ### Décisions du 06/12/2026
 
 - La PR #3 (page « En conception ») est à fusionner.
-- La PR #4 (ce plan) sera fusionnée **après la lecture de Kay**, qui a tranché E et Q1 à Q6 (section 8).
+- La PR #4 (ce plan) sera fusionnée **après la lecture de Kay**, qui a tranché E et Q1 à Q7 (section 8).
 - **Rien n'est appliqué à une base distante** (ni `brand_01`, ni `brand_02`) tant que C1b-2a (catalogue,
   `has_platform_access`, `can`, `my_permissions`) n'est pas fusionnée et appliquée.
 - **GIS Projects n'est pas touché depuis ce dépôt.** Kay supprime lui-même `studio-api`, `verify-badge` et
@@ -259,25 +259,29 @@ Tests locaux (`npm run test:db`, bloc « 4 bis ») :
 | Certificat 3D (`Certificate`) | oui | oui | `brand.emettre_document` |
 | Ordre de mission (`MissionOrder`) | oui | oui | `brand.emettre_document` |
 | Macaron (`Macaron`) | non | non | `brand.emettre_document` (c'est un document émis) |
-| **Badge, verso (`BadgeBack`)** | **oui** | **oui** | aujourd'hui : quiconque crée un agent (voir Q7) |
+| **Badge, verso (`BadgeBack`)** | **oui** | **oui** | `brand.emettre_document` (décision Q7) |
 | Badge, recto (`BadgeFront`) | non | non | — |
 | Fiche d'intervention (`InterventionReport`) | non | non (signatures du client et du superviseur, prises sur place) | `brand.enregistrer_intervention` |
 | Carte de visite, affiche WhatsApp | non | non | — |
 
-- **Créer un badge** (`brand.staff_create`) n'imprime rien par lui-même. Mais l'impression du badge, qui suit la
-  création, porte le cachet et la signature du DG **au verso**. Proposition (Q7) : l'Opérateur prépare la fiche
-  (`brand.creer_agent`, `brand.modifier_agent`) et seule une personne qui a `brand.emettre_document` imprime le
-  badge recto-verso.
-  - Une action dédiée (`brand.imprimer_badge`) serait possible. Mais quiconque l'aurait recevrait l'image du
-    cachet dans son navigateur : il faudrait alors élargir la règle ci-dessus. Je ne la propose pas.
+- **Badge (décision Q7 de Kay : réponse (a)).** Créer la fiche d'un agent (`brand.staff_create`) n'imprime rien par
+  lui-même. Mais le badge imprimé ensuite porte le cachet et la signature du DG **au verso**. Donc :
+  - l'Opérateur **prépare** la fiche de l'agent (`brand.staff_create`, `brand.staff_update`) mais **n'imprime pas**
+    le badge ;
+  - **seule une personne qui a `brand.emettre_document` imprime le badge recto-verso** ;
+  - **pas d'action `brand.imprimer_badge`** : le catalogue reste à 14 actions ;
+  - l'impression passe par `brand-files`. Avant de donner un lien vers le cachet ou la signature du DG, elle appelle
+    `connect.can('brand.emettre_document')` **avec le jeton de la personne**, et refuse si la réponse n'est pas oui.
 - **Fiche d'intervention** : ni cachet ni signature du DG. Rien à changer.
 - **À faire au front (étape 9) :**
-  - sans `brand.emettre_document` (lu dans `connect.my_permissions('brand')`), les boutons « Émettre » et
-    « Imprimer le badge » sont cachés ;
+  - sans `brand.emettre_document` (lu dans `connect.my_permissions('brand')`) :
+    - le bouton « Émettre » est caché ;
+    - le bouton d'impression du badge est caché, ou grisé avec un texte clair : « Réservé à la Direction » ;
   - le **sceau vectoriel de remplacement** (`OfficialStamp`, dessiné quand aucune image de cachet n'est chargée) ne
     doit **jamais** être dessiné pour une personne sans ce droit : sinon un Opérateur imprimerait un faux sceau
     « GIS DIRECTION ». À la place de la signature, une simple ligne pointillée (déjà le cas sans image) ;
-  - cacher ces boutons ne protège rien : la protection vient de la base et de `brand-files`.
+  - **cacher un bouton ne protège rien** : c'est `brand-files` qui refuse de donner le cachet et la signature, et
+    la base qui refuse l'émission.
 
 ## 6. Ordre de bascule
 
@@ -290,11 +294,11 @@ Chaque étape est une PR distincte, auditée avant la suivante.
 | 2 | C1b : `has_platform_access`, `can`, `my_permissions`, `my_account`, catalogue | gis-connect | — |
 | 3 | Inscrire `brand` (statut `design`), avec ses actions et ses rôles (section 4) | gis-connect | 2 |
 | 4 | Ajuster `brand._require` et `brand._actor_name`, ainsi que la doublure du stub, aux signatures réelles de C1b-2 (`my_account()` : `full_name`, `verification`, `is_active`, `must_change_password`), puis rejouer `npm run test:db` | brand-studio | 2 |
-| 5 | Décisions de Kay : E et Q1 à Q6 tranchées le 06/12 ; **Q7 à trancher** | Kay | — |
+| 5 | Décisions de Kay : E et Q1 à Q7 tranchées le 06/12 ; validation du catalogue (section 4) | Kay | — |
 | 6 | Appliquer `brand_01_schema` : `list_migrations`, `apply_migration` (nom `brand_01_schema`), `verify_after_apply.sql` | brand-studio, avec ton feu vert | 3, 4, 5 |
 | 7 | Appliquer `brand_02_functions`, de la même façon | brand-studio, avec ton feu vert | 6 |
 | 8 | Edge Functions `brand-files` et `brand-verify` ; création du bucket `brand-assets` | brand-studio, avec ton feu vert | 7 |
-| 9 | Front : appels `schema("brand").rpc`, `has_platform_access`, page « Accès refusé », `my_permissions`. Fin de `studio-api`. | brand-studio | 7, 8 |
+| 9 | Front :<br>– appels `schema("brand").rpc` ;<br>– `has_platform_access` et page « Accès refusé » ;<br>– `my_permissions` pour les boutons ;<br>– sans `brand.emettre_document` : bouton d'impression du badge caché ou grisé (« Réservé à la Direction »), jamais de faux sceau (5.7) ;<br>– fin de `studio-api`.<br>Rien de cette étape ni de l'étape 8 n'est codé avant que C1b-2a soit appliquée et que Kay ait validé le catalogue. | brand-studio | 5, 7, 8 |
 | 10 | Tests de la plateforme `design` : local seulement (P9). Si un essai sur la vraie base devient nécessaire : accès « testeur » donné **par la DG seule**, journalisé, retiré à la mise en ligne | — | 9 |
 | 11 | Mise en ligne : la plateforme passe `active` dans Connect, la Direction donne les accès, puis on ajoute `VITE_PLATFORM_STATUS=active` dans Cloudflare (et `VITE_FUNCTIONS_URL` vers le projet partagé) | gis-connect / Cloudflare | 10 |
 | 12 | La Direction ressaisit les coordonnées, le logo, le cachet et la signature dans « Paramètres ». Les premiers QR sont imprimés **après** cette étape. | — | 11 |
@@ -324,4 +328,4 @@ bucket sont ressaisis par la Direction (étape 12) plutôt que copiés d'un proj
 | Q4 | Créer le bucket privé `brand-assets` dans `storage` | **oui** |
 | Q5 | Clé de signature générée et gardée dans la base (`brand.signing_key`) | **oui** |
 | Q6 | Suppression des trois Edge Functions de GIS Projects (3.3) | **Kay les supprime lui-même plus tard, avant le lancement.** Rien à faire depuis ce dépôt |
-| Q7 | Impression du badge, dont le verso porte le cachet et la signature du DG (5.7) | **à trancher.** Proposition : réservée à `brand.emettre_document` ; l'Opérateur prépare seulement la fiche |
+| Q7 | Impression du badge, dont le verso porte le cachet et la signature du DG (5.7) | **(a)** : seule une personne qui a `brand.emettre_document` imprime le badge recto-verso. L'Opérateur prépare la fiche (`brand.staff_create`, `brand.staff_update`) sans l'imprimer. Pas d'action `brand.imprimer_badge` : le catalogue reste à 14 actions. `brand-files` vérifie `connect.can('brand.emettre_document')` avant de donner un lien vers le cachet ou la signature |
