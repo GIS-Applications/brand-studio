@@ -55,3 +55,13 @@ jobs:
       - run: deno task check
       - run: deno task lint
       - run: deno task test
+
+  database:
+    name: Schéma brand (base locale jetable)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # PostgreSQL est préinstallé sur les machines Ubuntu de GitHub. Le test tourne
+      # sur une base locale jetable, jamais sur un projet Supabase.
+      - name: Migrations, vérifications et test du schéma brand
+        run: bash scripts/test-brand-db.sh
