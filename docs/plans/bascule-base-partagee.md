@@ -13,6 +13,19 @@
 | 05/12 | Le studio ne modifie **jamais** le schéma `connect`. Toute fonction de Connect passe par une PR du dépôt `gis-connect`, auditée par Kay. |
 | 05/12 | Nettoyage de GIS Projects : seulement **après la bascule et avec un accord explicite**. |
 
+### Décisions du 06/12/2026
+
+- La PR #3 (page « En conception ») est à fusionner.
+- La PR #4 (ce plan) sera fusionnée **après la lecture de Kay**, qui tranche E et Q1 à Q6 (section 8).
+- **Rien n'est appliqué à une base distante tant que C1b-2 n'existe pas** dans le dépôt `gis-connect`.
+- **GIS Projects n'est pas touché depuis ce dépôt.** Le propriétaire supprime lui-même `studio-api`, `verify-badge`
+  et `verify-document` (3.3).
+- Après C1b-2 :
+  - ajuster `brand._require` et `brand._actor_name` aux signatures réelles. `connect.my_account()` renverra
+    `full_name`, `verification`, `is_active` et `must_change_password` ;
+  - mettre la doublure de `tests/00_supabase_connect_stub.sql` à la même signature ;
+  - rejouer `npm run test:db`.
+
 ## 2. Constat au 06/12/2026
 
 **Front.** Il est servi par le Worker Cloudflare `brand-studio` et déployé automatiquement à chaque fusion dans
@@ -211,11 +224,11 @@ Chaque étape est une PR distincte, auditée avant la suivante.
 
 | # | Étape | Dépôt | Dépend de |
 | --- | --- | --- | --- |
-| 0 | Fusionner la PR #3 (page « En conception »). Supprimer les trois Edge Functions de GIS Projects (3.3). | brand-studio / propriétaire | — |
+| 0 | Fusionner la PR #3 (page « En conception »). Le propriétaire supprime lui-même les trois Edge Functions de GIS Projects (3.3). | brand-studio / propriétaire | — |
 | 1 | Régulariser `connect.list_staff_directory` (3.1), avec ta décision sur l'e-mail | gis-connect | — |
 | 2 | C1b : `has_platform_access`, `can`, `my_permissions`, `my_account`, catalogue | gis-connect | — |
 | 3 | Inscrire `brand` (statut `design`), avec ses actions et ses rôles (section 4) | gis-connect | 2 |
-| 4 | Ajuster `brand._require` et `brand._actor_name` aux signatures réelles de C1b, puis refaire le test local | brand-studio | 2 |
+| 4 | Ajuster `brand._require` et `brand._actor_name`, ainsi que la doublure du stub, aux signatures réelles de C1b-2 (`my_account()` : `full_name`, `verification`, `is_active`, `must_change_password`), puis rejouer `npm run test:db` | brand-studio | 2 |
 | 5 | Q1 à Q5 validées | Kay | — |
 | 6 | Appliquer `brand_01_schema` : `list_migrations`, `apply_migration` (nom `brand_01_schema`), `verify_after_apply.sql` | brand-studio, avec ton feu vert | 3, 4, 5 |
 | 7 | Appliquer `brand_02_functions`, de la même façon | brand-studio, avec ton feu vert | 6 |
@@ -251,4 +264,4 @@ bucket sont ressaisis par la Direction (étape 12) plutôt que copiés d'un proj
 | Q3 | Un Opérateur peut-il émettre un document (cachet et signature du DG) ? | oui, comme aujourd'hui ; sinon le retirer du rôle |
 | Q4 | Créer le bucket privé `brand-assets` dans `storage` | oui |
 | Q5 | Clé de signature générée et gardée dans la base (`brand.signing_key`) | oui |
-| Q6 | Suppression immédiate des trois Edge Functions de GIS Projects (3.3) | oui, dès maintenant |
+| Q6 | Suppression immédiate des trois Edge Functions de GIS Projects (3.3) | décidé le 06/12 : le propriétaire s'en charge lui-même |
