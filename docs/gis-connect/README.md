@@ -1,5 +1,12 @@
 # SQL appartenant à GIS Connect (projet GIS Factura)
 
+> **⚠ À régulariser.** `connect.list_staff_directory` a été appliquée sur la base partagée **depuis une session du
+> studio, hors du dépôt `gis-connect`**, ce qui est contraire à la règle (voir `CLAUDE.md`). Elle sera reprise par
+> une PR du dépôt `gis-connect`, auditée par Kay. **Plus rien n'est appliqué dans le schéma `connect` depuis ce
+> dépôt.** Deux défauts à trancher dans cette PR (détails : `docs/plans/bascule-base-partagee.md`, section 3.1) :
+> elle décide des droits avec les rôles internes de Connect (`dg`, `supervisor`, `team_lead`), et elle expose
+> l'e-mail de tout le personnel actif aux chefs d'équipe (décision de Kay attendue).
+
 Ce dossier contient du SQL **déjà appliqué** sur GIS Factura (`jpnrpeelvwpjqyltxfeo`, schéma `connect`)
 pour les besoins du studio. Il appartient au code de GIS Connect et n'est recopié ici que pour mémoire.
 
