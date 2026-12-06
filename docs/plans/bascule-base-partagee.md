@@ -17,15 +17,21 @@
 
 - La PR #3 (page « En conception ») est à fusionner.
 - La PR #4 (ce plan) sera fusionnée **après la lecture de Kay**, qui a tranché E et Q1 à Q7 (section 8).
-- **Rien n'est appliqué à une base distante** (ni `brand_01`, ni `brand_02`) tant que C1b-2a (catalogue,
-  `has_platform_access`, `can`, `my_permissions`) n'est pas fusionnée et appliquée.
+- **Rien n'est appliqué à une base distante** (ni `brand_01`, ni `brand_02`) tant que Kay ne l'a pas dit.
+  C1b-2a (catalogue, `has_platform_access`, `can`, `my_permissions`) est **fusionnée et appliquée** à la base
+  partagée (`connect_16_platform_catalog`).
 - **GIS Projects n'est pas touché depuis ce dépôt.** Kay supprime lui-même `studio-api`, `verify-badge` et
   `verify-document` plus tard, avant le lancement (3.3).
-- Après C1b-2 :
-  - ajuster `brand._require` et `brand._actor_name` aux signatures réelles. `connect.my_account()` renverra
-    `full_name`, `verification`, `is_active` et `must_change_password` ;
-  - mettre la doublure de `tests/00_supabase_connect_stub.sql` à la même signature ;
-  - rejouer `npm run test:db`.
+- Le catalogue `brand.*` (14 actions, rôles Direction et Opérateur, sans émission pour l'Opérateur) est
+  **validé**. Sa déclaration est prête dans `docs/gis-connect/brand_catalogue.sql` ; la session Connect la
+  reprendra dans une petite PR du dépôt `gis-connect`, après C1b-2b.
+- Alignement sur C1b-2a (fait) :
+  - `brand._require` et `brand._actor_name` suivent les signatures réelles : `has_platform_access(text)`,
+    `can(text)`, `my_permissions(text)`, `my_account()` qui renvoie `full_name`, `verification`, `is_active`,
+    `must_change_password` ;
+  - `tests/00_supabase_connect_stub.sql` est désormais une **recopie exacte** des fonctions et tables des
+    migrations Connect 15 et 16 : plateforme `design` ou `closed` = refus pour tous, `deny` gagne ;
+  - `npm run test:db` rejoué : tout passe (5.1).
 
 ## 2. Constat au 06/12/2026
 
@@ -44,7 +50,8 @@ publié.
 **Base partagée.**
 - Le schéma `connect` ne contient aujourd'hui que `current_app_role`, `my_profile` et `list_staff_directory`.
 - Les fonctions de C1b (`has_platform_access`, `can`, `my_permissions`, `my_account`) et le catalogue
-  (`connect.platforms`…) **n'existent pas encore**.
+  (`connect.platforms`…) existent depuis C1b-2a. La ligne `brand` y est inscrite (statut `design`, nom
+  « Brand Studio », sans adresse) ; ses actions et ses rôles ne sont pas encore déclarés.
 - Le schéma `mail` existe ; le schéma `brand` n'existe pas.
 
 ## 3. Écarts à corriger (à connaître avant tout le reste)
@@ -99,27 +106,35 @@ projet distant, à faire par le propriétaire ou sur son accord explicite ; elle
 
 ### 4.2 Les actions
 
+La déclaration SQL de ce catalogue (actions, rôles, actions de chaque rôle), telle que validée, est dans
+`docs/gis-connect/brand_catalogue.sql`. Elle ne s'applique **pas** depuis ce dépôt : la session Connect la reprend.
+
 Les actions sensibles (✱) seront affichées en rouge dans Connect.
 
 | Action | Libellé | Sensible | Fonction qui la vérifie |
 | --- | --- | :---: | --- |
 | `brand.voir_tableau_de_bord` | Voir le tableau de bord | | `brand.dashboard` |
 | `brand.voir_agents` | Voir les agents et leurs badges | | `brand.staff_list` |
-| `brand.creer_agent` | Créer la fiche et le badge d'un agent | | `brand.staff_create` |
+| `brand.creer_agent` | Créer la fiche d'un agent | | `brand.staff_create` |
 | `brand.modifier_agent` | Modifier la fiche d'un agent | | `brand.staff_update` |
 | `brand.changer_statut_badge` | Suspendre ou réactiver un badge | ✱ | `brand.staff_set_status` |
 | `brand.choisir_dans_annuaire` | Choisir une personne dans l'annuaire de Connect (nom, fonction, e-mail) | ✱ | fonction d'annuaire de Connect (3.1) |
 | `brand.voir_documents` | Voir le registre des documents | | `brand.documents_list` |
-| `brand.emettre_document` | Émettre un certificat 3D, un macaron ou un ordre de mission | ✱ | `brand.document_issue` |
+| `brand.emettre_document` | Émettre un document officiel et imprimer un badge (usage du cachet et de la signature du DG) | ✱ | `brand.document_issue` |
 | `brand.annuler_document` | Annuler un document émis | ✱ | `brand.document_cancel` |
 | `brand.voir_interventions` | Voir les fiches d'intervention | | `brand.interventions_list` |
 | `brand.enregistrer_intervention` | Enregistrer une fiche d'intervention signée | | `brand.intervention_save` |
-| `brand.voir_parametres` | Voir les coordonnées, logo, cachet et signature (nécessaire pour imprimer) | | `brand.settings_get` |
-| `brand.modifier_parametres` | Modifier les coordonnées, le cachet et la signature du DG | ✱ | `brand.settings_update` |
+| `brand.voir_parametres` | Voir les coordonnées et le logo | | `brand.settings_get` |
+| `brand.modifier_parametres` | Modifier les coordonnées et le logo (cachet et signature : avec l'émission) | ✱ | `brand.settings_update` |
 | `brand.voir_journal` | Voir le journal des actions et des vérifications | ✱ | `brand.audit_list` (et le bloc « dernières actions » du tableau de bord) |
 
 `brand.emettre_document` est sensible parce qu'un document émis porte le cachet et la signature du DG, et engage
 l'entreprise.
+
+Quatre libellés ont été revus par Kay le 06/12 (revue de la PR #5), pour suivre Q3 et Q7 : `brand.creer_agent`,
+`brand.voir_parametres`, `brand.modifier_parametres` et `brand.emettre_document`. Le cachet et la signature du DG
+suivent `brand.emettre_document` : sans ce droit, `brand.settings_get` ne les renvoie pas et `brand.settings_update`
+les laisse inchangés (5.7).
 
 ### 4.3 Les rôles
 
@@ -150,6 +165,9 @@ Cette répartition reprend ce que le studio permet aujourd'hui à chaque rôle, 
 
 Une exception « accordé » ou « refusé » de Connect peut ajuster le reste pour une personne précise.
 
+Le rôle Opérateur reste à 9 actions, avec `brand.choisir_dans_annuaire` (décision de Kay, revue de la PR #5) : seule
+la DG donne les rôles de Brand Studio.
+
 ## 5. Architecture cible
 
 ### 5.1 Le schéma `brand` (projet testé en local)
@@ -161,12 +179,13 @@ Les fichiers sont dans `supabase/brand/`. **Rien n'est appliqué.**
 | `migrations/brand_01_schema.sql` | schéma `brand`, 9 tables (agents, documents, fiches, paramètres, journaux, compteurs, limitation de débit, clé de signature), RLS activée partout, **sans politique** ni aucun droit direct |
 | `migrations/brand_02_functions.sql` | 13 fonctions du studio : chacune appelle **en premier** `brand._require('brand.<action>')`, donc `connect.can`. Plus 4 fonctions de vérification publique, réservées à `service_role`, et des fonctions internes exécutables par personne |
 | `tests/verify_after_apply.sql` | 12 vérifications **en lecture seule**, à lancer en local et, après accord, sur la base partagée juste après chaque migration |
-| `tests/00_supabase_connect_stub.sql` | imitation de Supabase et des fonctions C1b de Connect, **pour la base locale seulement** |
-| `tests/brand_db.test.sql` | test local : refus de chaque action (sans droit, sans jeton, `anon`, `service_role`), parcours Opérateur et Direction, droit retiré appliqué tout de suite, vérification publique, détection d'un contenu modifié |
+| `tests/00_supabase_connect_stub.sql` | imitation de Supabase et **recopie exacte** du calcul des droits de Connect (migrations 15 et 16), **pour la base locale seulement** |
+| `tests/brand_db.test.sql` | test local : catalogue chargé tel que validé ; plateforme `design` ou `closed` = refus pour tous ; refus de chaque action (sans droit, sans jeton, `anon`, `service_role`) ; fiche suspendue, en attente ou désactivée, accès retiré ; exception `deny` qui gagne sur le rôle, exception `grant` ; parcours Opérateur et Direction ; vérification publique ; détection d'un contenu modifié |
 
 `npm run test:db` lance tout sur une base Postgres jetable (aussi en CI). Le banc vérifie aussi que les migrations
-ne créent ni ne modifient **rien hors du schéma `brand`**. Sur une base locale vierge, les 12 vérifications et les
-105 contrôles du test passent.
+ne créent ni ne modifient **rien hors du schéma `brand`**. Avant les migrations, il charge aussi
+`docs/gis-connect/brand_catalogue.sql` dans la copie locale des tables de Connect, ce qui vérifie qu'il respecte
+leurs contraintes. Sur une base locale vierge, les 12 vérifications et les 125 contrôles du test passent.
 
 Points de conception :
 
@@ -177,7 +196,8 @@ Points de conception :
 - **Le journal métier** (`brand.audit_log`) garde qui a suspendu, annulé ou modifié les paramètres. Les
   changements de **droits** sont journalisés par Connect.
 - **Le nom affiché** de l'auteur vient de `connect.my_account()`. Seules `brand._require` et `brand._actor_name`
-  dépendent des signatures de C1b : ce sont les deux fonctions à ajuster si C1b les change.
+  dépendent des signatures de C1b : elles sont alignées sur C1b-2a. Si Connect change ces fonctions, il faut
+  les ajuster et recopier la nouvelle version dans le stub.
 
 ### 5.2 Comment le front appelle le schéma `brand`
 
@@ -291,10 +311,10 @@ Chaque étape est une PR distincte, auditée avant la suivante.
 | --- | --- | --- | --- |
 | 0 | Fusionner la PR #3 (page « En conception », fait). Kay supprime lui-même les trois Edge Functions de GIS Projects, avant le lancement (3.3). | brand-studio / Kay | — |
 | 1 | Régulariser `connect.list_staff_directory` (3.1), avec ta décision sur l'e-mail | gis-connect | — |
-| 2 | C1b : `has_platform_access`, `can`, `my_permissions`, `my_account`, catalogue | gis-connect | — |
-| 3 | Inscrire `brand` (statut `design`), avec ses actions et ses rôles (section 4) | gis-connect | 2 |
-| 4 | Ajuster `brand._require` et `brand._actor_name`, ainsi que la doublure du stub, aux signatures réelles de C1b-2 (`my_account()` : `full_name`, `verification`, `is_active`, `must_change_password`), puis rejouer `npm run test:db` | brand-studio | 2 |
-| 5 | Décisions de Kay : E et Q1 à Q7 tranchées le 06/12 ; validation du catalogue (section 4) | Kay | — |
+| 2 | C1b : `has_platform_access`, `can`, `my_permissions`, `my_account`, catalogue (C1b-2a fusionnée et appliquée ; `brand` inscrite en `design`) | gis-connect | — |
+| 3 | Déclarer les actions et les rôles de `brand` (section 4) : la session Connect reprend `docs/gis-connect/brand_catalogue.sql` dans une petite PR, après C1b-2b | gis-connect | 2 |
+| 4 | Ajuster `brand._require` et `brand._actor_name`, ainsi que le stub, aux signatures réelles de C1b-2 (`my_account()` : `full_name`, `verification`, `is_active`, `must_change_password`), puis rejouer `npm run test:db` (fait, PR #4) | brand-studio | 2 |
+| 5 | Décisions de Kay : E et Q1 à Q7 tranchées le 06/12 ; catalogue (section 4) validé le 06/12 | Kay | — |
 | 6 | Appliquer `brand_01_schema` : `list_migrations`, `apply_migration` (nom `brand_01_schema`), `verify_after_apply.sql` | brand-studio, avec ton feu vert | 3, 4, 5 |
 | 7 | Appliquer `brand_02_functions`, de la même façon | brand-studio, avec ton feu vert | 6 |
 | 8 | Edge Functions `brand-files` et `brand-verify` ; création du bucket `brand-assets` | brand-studio, avec ton feu vert | 7 |

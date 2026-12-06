@@ -25,6 +25,9 @@ if [ "$(id -u)" = "0" ]; then chown -R postgres "$WORK" 2>/dev/null; RUN=(runuse
 
 PSQL=(psql -h "$WORK" -p "$PORT" -U postgres -d postgres -v ON_ERROR_STOP=1 -q -X)
 "${PSQL[@]}" -f "$DIR/tests/00_supabase_connect_stub.sql"
+# Catalogue brand.* tel que validé (fichier remis à la session Connect) : il est chargé
+# dans la copie locale des tables de Connect, ce qui vérifie qu'il respecte leurs contraintes.
+"${PSQL[@]}" -f "$ROOT/docs/gis-connect/brand_catalogue.sql"
 
 # Tout ce qui existe HORS du schéma brand (objets et droits), pour vérifier que les
 # migrations n'y touchent pas.

@@ -40,30 +40,78 @@ begin
 end;
 $$;
 
--- Personnes (doublure de Connect) ---------------------------------------------
+-- Personnes et droits, dans la copie locale de Connect ---------------------------------
 insert into auth.users (id, email) values
   ('00000000-0000-4000-8000-00000000000d', 'direction@test.local'),
   ('00000000-0000-4000-8000-00000000000a', 'operateur@test.local'),
   ('00000000-0000-4000-8000-000000000000', 'sans.droit@test.local'),
   ('00000000-0000-4000-8000-0000000000c1', 'agent.connect@test.local');
-insert into stub.accounts (id, full_name) values
-  ('00000000-0000-4000-8000-00000000000d', 'Directrice Test'),
-  ('00000000-0000-4000-8000-00000000000a', 'Opérateur Test'),
-  ('00000000-0000-4000-8000-000000000000', 'Sans Droit');
+insert into connect.profiles (id, full_name, verification) values
+  ('00000000-0000-4000-8000-00000000000d', 'Directrice Test', 'verified'),
+  ('00000000-0000-4000-8000-00000000000a', 'Opérateur Test', 'verified'),
+  ('00000000-0000-4000-8000-000000000000', 'Sans Droit', 'verified'),
+  ('00000000-0000-4000-8000-0000000000c1', 'Agent Connect', 'verified');
+-- Accès à la plateforme brand avec un rôle du catalogue validé (docs/gis-connect/brand_catalogue.sql).
+-- « Sans Droit » a une fiche vérifiée mais aucun accès à brand.
+insert into connect.platform_access (profile_id, platform_id, role) values
+  ('00000000-0000-4000-8000-00000000000d', 'brand', 'direction'),
+  ('00000000-0000-4000-8000-00000000000a', 'brand', 'operateur');
 
--- Rôles proposés au catalogue (docs/plans/bascule-base-partagee.md, section 4).
-insert into stub.grants (user_id, action)
-select '00000000-0000-4000-8000-00000000000d'::uuid, a from unnest(array[
-  'brand.voir_tableau_de_bord', 'brand.voir_agents', 'brand.creer_agent', 'brand.modifier_agent',
-  'brand.changer_statut_badge', 'brand.voir_documents', 'brand.emettre_document', 'brand.annuler_document',
-  'brand.voir_interventions', 'brand.enregistrer_intervention', 'brand.voir_parametres',
-  'brand.modifier_parametres', 'brand.voir_journal']) a
-union all
--- Décision de Kay (Q3) : l'Opérateur n'a PAS brand.emettre_document.
-select '00000000-0000-4000-8000-00000000000a'::uuid, a from unnest(array[
-  'brand.voir_tableau_de_bord', 'brand.voir_agents', 'brand.creer_agent', 'brand.modifier_agent',
-  'brand.voir_documents', 'brand.voir_interventions',
-  'brand.enregistrer_intervention', 'brand.voir_parametres']) a;
+-- 0. Le catalogue chargé est celui validé par Kay --------------------------------------
+do $$
+begin
+  perform test.expect('catalogue : 14 actions brand, dont 6 sensibles',
+    (select count(*) = 14 and count(*) filter (where sensitive) = 6 from connect.platform_actions where platform_id = 'brand'));
+  perform test.expect('catalogue : actions sensibles attendues',
+    (select array_agg(key order by key) from connect.platform_actions where platform_id = 'brand' and sensitive)
+    = array['brand.annuler_document', 'brand.changer_statut_badge', 'brand.choisir_dans_annuaire',
+            'brand.emettre_document', 'brand.modifier_parametres', 'brand.voir_journal']);
+  perform test.expect('catalogue : deux rôles, direction et operateur',
+    (select array_agg(role order by role) from connect.platform_roles where platform_id = 'brand') = array['direction', 'operateur']);
+  perform test.expect('catalogue : la Direction a les 14 actions',
+    (select count(*) from connect.platform_role_actions where platform_id = 'brand' and role = 'direction') = 14);
+  perform test.expect('catalogue : l''Opérateur a 9 actions, sans émettre (Q3, Q7)',
+    (select array_agg(action_key order by action_key) from connect.platform_role_actions
+     where platform_id = 'brand' and role = 'operateur')
+    = array['brand.choisir_dans_annuaire', 'brand.creer_agent', 'brand.enregistrer_intervention', 'brand.modifier_agent',
+            'brand.voir_agents', 'brand.voir_documents', 'brand.voir_interventions', 'brand.voir_parametres',
+            'brand.voir_tableau_de_bord']);
+  perform test.expect('catalogue : libellés revus par Kay (PR #5)',
+    (select array_agg(label order by key) from connect.platform_actions
+     where key in ('brand.creer_agent', 'brand.emettre_document', 'brand.modifier_parametres', 'brand.voir_parametres'))
+    = array['Créer la fiche d''un agent',
+            'Émettre un document officiel et imprimer un badge (usage du cachet et de la signature du DG)',
+            'Modifier les coordonnées et le logo (cachet et signature : avec l''émission)',
+            'Voir les coordonnées et le logo']);
+  perform test.expect('catalogue : libellés de 120 caractères au plus, sans espace autour',
+    not exists (select 1 from connect.platform_actions
+                where platform_id = 'brand' and (length(label) > 120 or label <> btrim(label))));
+  perform test.expect('catalogue : la plateforme brand reste en conception',
+    (select status from connect.platforms where id = 'brand') = 'design');
+end
+$$;
+
+-- 0 bis. Calcul de Connect : design ou closed = refus pour tous ------------------------
+do $$
+declare
+  dg constant uuid := '00000000-0000-4000-8000-00000000000d';
+  r record;
+begin
+  r := test.call('authenticated', dg, 'select brand.staff_list()');
+  perform test.expect('plateforme en conception : la Direction elle-même est refusée', r.state = '42501', r.state);
+  r := test.call('authenticated', dg, 'select to_jsonb(connect.has_platform_access(''brand''))');
+  perform test.expect('plateforme en conception : has_platform_access = false', r.result = 'false'::jsonb, r.result::text);
+
+  update connect.platforms set status = 'closed' where id = 'brand';
+  r := test.call('authenticated', dg, 'select brand.staff_list()');
+  perform test.expect('plateforme fermée : refus pour tous', r.state = '42501', r.state);
+
+  -- Mise en ligne SIMULÉE, en local seulement, pour tester le studio.
+  update connect.platforms set status = 'active' where id = 'brand';
+  r := test.call('authenticated', dg, 'select brand.staff_list()');
+  perform test.expect('plateforme active : la Direction entre', r.state = '00000', r.state);
+end
+$$;
 
 -- 1. Refus : chaque fonction du studio, sans droit, avec des données invalides --
 -- (le refus doit arriver AVANT toute validation : 42501 et rien d'autre)
@@ -213,10 +261,15 @@ begin
     r.state = '00000' and jsonb_array_length(r.result -> 'actions') = 4
     and (r.result -> 'actions' -> 0 ->> 'actor_name') = 'Directrice Test', r.result::text);
 
-  -- Un droit retiré dans Connect s'applique à l'action suivante.
-  delete from stub.grants where user_id = dg and action = 'brand.voir_journal';
+  -- Une exception deny dans Connect gagne sur le rôle, dès l'action suivante.
+  insert into connect.action_overrides (profile_id, action_key, effect, reason)
+  values (dg, 'brand.voir_journal', 'deny', 'Test local : le deny gagne');
   r := test.call('authenticated', dg, 'select brand.audit_list()');
-  perform test.expect('droit retiré : refus immédiat', r.state = '42501', r.state);
+  perform test.expect('exception deny : refus immédiat, malgré le rôle Direction', r.state = '42501', r.state);
+  r := test.call('authenticated', dg, 'select brand.dashboard()');
+  perform test.expect('exception deny : le journal disparaît aussi du tableau de bord',
+    r.state = '00000' and r.result -> 'dernieres_actions' = 'null'::jsonb, r.result::text);
+  delete from connect.action_overrides where profile_id = dg and action_key = 'brand.voir_journal';
 end
 $$;
 
@@ -249,7 +302,8 @@ begin
 
   -- Une exception « accordé » donne le droit de modifier les paramètres, mais pas d'émettre :
   -- le cachet et la signature restent inchangés et ne sont pas renvoyés.
-  insert into stub.grants values (op, 'brand.modifier_parametres');
+  insert into connect.action_overrides (profile_id, action_key, effect, reason)
+  values (op, 'brand.modifier_parametres', 'grant', 'Test local : exception accordée');
   r := test.call('authenticated', op,
     'select brand.settings_update(''Kinshasa'', ''+243 830 240 073'', ''contact@gis-rdc.com'', ''www.gis-rdc.com'',
                                   ''settings/logo.png'', null, ''settings/autre.png'')');
@@ -258,15 +312,50 @@ begin
   perform test.expect('modifier les paramètres sans émettre : cachet et signature conservés',
     (select cachet_path = 'settings/cachet.png' and signature_dg_path = 'settings/signature-dg.png'
      from brand.settings where id = 1));
-  delete from stub.grants where user_id = op and action = 'brand.modifier_parametres';
+  delete from connect.action_overrides where profile_id = op and action_key = 'brand.modifier_parametres';
 
   -- Une exception « accordé » sur brand.emettre_document ouvre l'émission ET le cachet.
-  insert into stub.grants values (op, 'brand.emettre_document');
+  insert into connect.action_overrides (profile_id, action_key, effect, reason)
+  values (op, 'brand.emettre_document', 'grant', 'Test local : exception accordée');
   r := test.call('authenticated', op, 'select brand.settings_get()');
   perform test.expect('exception accordée : le cachet devient visible', r.result ->> 'cachet_path' = 'settings/cachet.png', r.result::text);
-  delete from stub.grants where user_id = op and action = 'brand.emettre_document';
+  delete from connect.action_overrides where profile_id = op and action_key = 'brand.emettre_document';
   r := test.call('authenticated', op, 'select brand.settings_get()');
   perform test.expect('exception retirée : le cachet redevient invisible', not (r.result ? 'cachet_path'), r.result::text);
+end
+$$;
+
+-- 4 ter. Calcul de Connect : fiche, accès retiré, my_permissions ------------------------
+do $$
+declare
+  op constant uuid := '00000000-0000-4000-8000-00000000000a';
+  r record;
+begin
+  r := test.call('authenticated', op, 'select to_jsonb(array(select connect.my_permissions(''brand'')))');
+  perform test.expect('my_permissions de l''Opérateur : les 9 actions de son rôle, sans émettre',
+    r.result = to_jsonb(array['brand.choisir_dans_annuaire', 'brand.creer_agent', 'brand.enregistrer_intervention',
+      'brand.modifier_agent', 'brand.voir_agents', 'brand.voir_documents', 'brand.voir_interventions',
+      'brand.voir_parametres', 'brand.voir_tableau_de_bord']), r.result::text);
+
+  update connect.profiles set verification = 'suspended', suspended_reason = 'Test local' where id = op;
+  r := test.call('authenticated', op, 'select brand.staff_list()');
+  perform test.expect('fiche suspendue : refus', r.state = '42501', r.state);
+  update connect.profiles set verification = 'pending', suspended_reason = null where id = op;
+  r := test.call('authenticated', op, 'select brand.staff_list()');
+  perform test.expect('fiche en attente : refus', r.state = '42501', r.state);
+  update connect.profiles set verification = 'verified', is_active = false where id = op;
+  r := test.call('authenticated', op, 'select brand.staff_list()');
+  perform test.expect('fiche désactivée : refus', r.state = '42501', r.state);
+  update connect.profiles set is_active = true where id = op;
+
+  update connect.platform_access set revoked_at = now() where profile_id = op and platform_id = 'brand';
+  r := test.call('authenticated', op, 'select brand.staff_list()');
+  perform test.expect('accès retiré : refus', r.state = '42501', r.state);
+  r := test.call('authenticated', op, 'select to_jsonb(array(select connect.my_permissions(''brand'')))');
+  perform test.expect('accès retiré : my_permissions vide', r.result = '[]'::jsonb, r.result::text);
+  update connect.platform_access set revoked_at = null where profile_id = op and platform_id = 'brand';
+  r := test.call('authenticated', op, 'select brand.staff_list()');
+  perform test.expect('accès rendu : l''Opérateur entre de nouveau', r.state = '00000', r.state);
 end
 $$;
 
