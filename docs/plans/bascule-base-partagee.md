@@ -115,21 +115,26 @@ Les actions sensibles (✱) seront affichées en rouge dans Connect.
 | --- | --- | :---: | --- |
 | `brand.voir_tableau_de_bord` | Voir le tableau de bord | | `brand.dashboard` |
 | `brand.voir_agents` | Voir les agents et leurs badges | | `brand.staff_list` |
-| `brand.creer_agent` | Créer la fiche et le badge d'un agent | | `brand.staff_create` |
+| `brand.creer_agent` | Créer la fiche d'un agent | | `brand.staff_create` |
 | `brand.modifier_agent` | Modifier la fiche d'un agent | | `brand.staff_update` |
 | `brand.changer_statut_badge` | Suspendre ou réactiver un badge | ✱ | `brand.staff_set_status` |
 | `brand.choisir_dans_annuaire` | Choisir une personne dans l'annuaire de Connect (nom, fonction, e-mail) | ✱ | fonction d'annuaire de Connect (3.1) |
 | `brand.voir_documents` | Voir le registre des documents | | `brand.documents_list` |
-| `brand.emettre_document` | Émettre un certificat 3D, un macaron ou un ordre de mission | ✱ | `brand.document_issue` |
+| `brand.emettre_document` | Émettre un document officiel et imprimer un badge (usage du cachet et de la signature du DG) | ✱ | `brand.document_issue` |
 | `brand.annuler_document` | Annuler un document émis | ✱ | `brand.document_cancel` |
 | `brand.voir_interventions` | Voir les fiches d'intervention | | `brand.interventions_list` |
 | `brand.enregistrer_intervention` | Enregistrer une fiche d'intervention signée | | `brand.intervention_save` |
-| `brand.voir_parametres` | Voir les coordonnées, logo, cachet et signature (nécessaire pour imprimer) | | `brand.settings_get` |
-| `brand.modifier_parametres` | Modifier les coordonnées, le cachet et la signature du DG | ✱ | `brand.settings_update` |
+| `brand.voir_parametres` | Voir les coordonnées et le logo | | `brand.settings_get` |
+| `brand.modifier_parametres` | Modifier les coordonnées et le logo (cachet et signature : avec l'émission) | ✱ | `brand.settings_update` |
 | `brand.voir_journal` | Voir le journal des actions et des vérifications | ✱ | `brand.audit_list` (et le bloc « dernières actions » du tableau de bord) |
 
 `brand.emettre_document` est sensible parce qu'un document émis porte le cachet et la signature du DG, et engage
 l'entreprise.
+
+Quatre libellés ont été revus par Kay le 06/12 (revue de la PR #5), pour suivre Q3 et Q7 : `brand.creer_agent`,
+`brand.voir_parametres`, `brand.modifier_parametres` et `brand.emettre_document`. Le cachet et la signature du DG
+suivent `brand.emettre_document` : sans ce droit, `brand.settings_get` ne les renvoie pas et `brand.settings_update`
+les laisse inchangés (5.7).
 
 ### 4.3 Les rôles
 
@@ -160,6 +165,9 @@ Cette répartition reprend ce que le studio permet aujourd'hui à chaque rôle, 
 
 Une exception « accordé » ou « refusé » de Connect peut ajuster le reste pour une personne précise.
 
+Le rôle Opérateur reste à 9 actions, avec `brand.choisir_dans_annuaire` (décision de Kay, revue de la PR #5) : seule
+la DG donne les rôles de Brand Studio.
+
 ## 5. Architecture cible
 
 ### 5.1 Le schéma `brand` (projet testé en local)
@@ -177,7 +185,7 @@ Les fichiers sont dans `supabase/brand/`. **Rien n'est appliqué.**
 `npm run test:db` lance tout sur une base Postgres jetable (aussi en CI). Le banc vérifie aussi que les migrations
 ne créent ni ne modifient **rien hors du schéma `brand`**. Avant les migrations, il charge aussi
 `docs/gis-connect/brand_catalogue.sql` dans la copie locale des tables de Connect, ce qui vérifie qu'il respecte
-leurs contraintes. Sur une base locale vierge, les 12 vérifications et les 123 contrôles du test passent.
+leurs contraintes. Sur une base locale vierge, les 12 vérifications et les 125 contrôles du test passent.
 
 Points de conception :
 

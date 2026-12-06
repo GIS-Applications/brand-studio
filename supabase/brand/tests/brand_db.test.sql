@@ -76,6 +76,16 @@ begin
     = array['brand.choisir_dans_annuaire', 'brand.creer_agent', 'brand.enregistrer_intervention', 'brand.modifier_agent',
             'brand.voir_agents', 'brand.voir_documents', 'brand.voir_interventions', 'brand.voir_parametres',
             'brand.voir_tableau_de_bord']);
+  perform test.expect('catalogue : libellés revus par Kay (PR #5)',
+    (select array_agg(label order by key) from connect.platform_actions
+     where key in ('brand.creer_agent', 'brand.emettre_document', 'brand.modifier_parametres', 'brand.voir_parametres'))
+    = array['Créer la fiche d''un agent',
+            'Émettre un document officiel et imprimer un badge (usage du cachet et de la signature du DG)',
+            'Modifier les coordonnées et le logo (cachet et signature : avec l''émission)',
+            'Voir les coordonnées et le logo']);
+  perform test.expect('catalogue : libellés de 120 caractères au plus, sans espace autour',
+    not exists (select 1 from connect.platform_actions
+                where platform_id = 'brand' and (length(label) > 120 or label <> btrim(label))));
   perform test.expect('catalogue : la plateforme brand reste en conception',
     (select status from connect.platforms where id = 'brand') = 'design');
 end

@@ -27,21 +27,22 @@ end
 $$;
 
 -- 1. Les 14 actions (6 sensibles) ---------------------------------------------------
--- Libellés : ceux de la section 4.2 du plan, tels que validés.
+-- Libellés : ceux de la section 4.2 du plan, tels que validés (quatre revus par Kay le 06/12,
+-- revue de la PR #5 : creer_agent, emettre_document, voir_parametres, modifier_parametres).
 insert into connect.platform_actions (key, platform_id, label, sensitive) values
   ('brand.voir_tableau_de_bord',     'brand', 'Voir le tableau de bord', false),
   ('brand.voir_agents',              'brand', 'Voir les agents et leurs badges', false),
-  ('brand.creer_agent',              'brand', 'Créer la fiche et le badge d''un agent', false),
+  ('brand.creer_agent',              'brand', 'Créer la fiche d''un agent', false),
   ('brand.modifier_agent',           'brand', 'Modifier la fiche d''un agent', false),
   ('brand.changer_statut_badge',     'brand', 'Suspendre ou réactiver un badge', true),
   ('brand.choisir_dans_annuaire',    'brand', 'Choisir une personne dans l''annuaire de Connect (nom, fonction, e-mail)', true),
   ('brand.voir_documents',           'brand', 'Voir le registre des documents', false),
-  ('brand.emettre_document',         'brand', 'Émettre un certificat 3D, un macaron ou un ordre de mission', true),
+  ('brand.emettre_document',         'brand', 'Émettre un document officiel et imprimer un badge (usage du cachet et de la signature du DG)', true),
   ('brand.annuler_document',         'brand', 'Annuler un document émis', true),
   ('brand.voir_interventions',       'brand', 'Voir les fiches d''intervention', false),
   ('brand.enregistrer_intervention', 'brand', 'Enregistrer une fiche d''intervention signée', false),
-  ('brand.voir_parametres',          'brand', 'Voir les coordonnées, logo, cachet et signature (nécessaire pour imprimer)', false),
-  ('brand.modifier_parametres',      'brand', 'Modifier les coordonnées, le cachet et la signature du DG', true),
+  ('brand.voir_parametres',          'brand', 'Voir les coordonnées et le logo', false),
+  ('brand.modifier_parametres',      'brand', 'Modifier les coordonnées et le logo (cachet et signature : avec l''émission)', true),
   ('brand.voir_journal',             'brand', 'Voir le journal des actions et des vérifications', true);
 
 -- 2. Les deux rôles du studio ---------------------------------------------------------
@@ -58,7 +59,8 @@ select 'brand', 'direction', a.key
 from connect.platform_actions as a
 where a.platform_id = 'brand';
 
--- Opérateur : 9 actions. Ni changer_statut_badge, ni emettre_document (Q3, Q7),
+-- Opérateur : 9 actions (rôle inchangé, revue de la PR #5 : la DG seule donne les rôles de
+-- Brand Studio). Ni changer_statut_badge, ni emettre_document (Q3, Q7),
 -- ni annuler_document, ni modifier_parametres, ni voir_journal.
 insert into connect.platform_role_actions (platform_id, role, action_key) values
   ('brand', 'operateur', 'brand.voir_tableau_de_bord'),
