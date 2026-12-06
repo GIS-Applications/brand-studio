@@ -59,9 +59,10 @@ select '00000000-0000-4000-8000-00000000000d'::uuid, a from unnest(array[
   'brand.voir_interventions', 'brand.enregistrer_intervention', 'brand.voir_parametres',
   'brand.modifier_parametres', 'brand.voir_journal']) a
 union all
+-- Décision de Kay (Q3) : l'Opérateur n'a PAS brand.emettre_document.
 select '00000000-0000-4000-8000-00000000000a'::uuid, a from unnest(array[
   'brand.voir_tableau_de_bord', 'brand.voir_agents', 'brand.creer_agent', 'brand.modifier_agent',
-  'brand.voir_documents', 'brand.emettre_document', 'brand.voir_interventions',
+  'brand.voir_documents', 'brand.voir_interventions',
   'brand.enregistrer_intervention', 'brand.voir_parametres']) a;
 
 -- 1. Refus : chaque fonction du studio, sans droit, avec des données invalides --
@@ -130,6 +131,7 @@ $$;
 do $$
 declare
   op constant uuid := '00000000-0000-4000-8000-00000000000a';
+  dg constant uuid := '00000000-0000-4000-8000-00000000000d';
   r record;
   v_id uuid;
 begin
@@ -162,15 +164,22 @@ begin
   r := test.call('authenticated', op, 'select brand.dashboard()');
   perform test.expect('opérateur : tableau de bord sans le journal', r.state = '00000' and r.result -> 'dernieres_actions' = 'null'::jsonb, r.result::text);
 
+  -- Q3 : seule la Direction émet un document (cachet et signature du DG).
   r := test.call('authenticated', op, format(
     'select brand.document_issue(''CERTIFICAT_3D'', ''Hôtel du Fleuve'', ''2026-12-01'', ''Gombe'', ''Désinfection'', %L::jsonb)',
     jsonb_build_array(v_id)));
-  perform test.expect('opérateur : émet un certificat numéroté', r.state = '00000'
+  perform test.expect('opérateur : ne peut pas émettre de document', r.state = '42501', r.state);
+  perform test.expect('refus d''émission : aucun numéro consommé', not exists (select 1 from brand.doc_counters));
+
+  r := test.call('authenticated', dg, format(
+    'select brand.document_issue(''CERTIFICAT_3D'', ''Hôtel du Fleuve'', ''2026-12-01'', ''Gombe'', ''Désinfection'', %L::jsonb)',
+    jsonb_build_array(v_id)));
+  perform test.expect('direction : émet un certificat numéroté', r.state = '00000'
     and r.result ->> 'reference' ~ '^GIS-3D-\d{4}-001$' and r.result ->> 'verification_code' ~ '^[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}$', r.result::text);
   r := test.call('authenticated', op, format('select brand.document_cancel(%L, ''Erreur de saisie'')', (r.result ->> 'id')));
   perform test.expect('opérateur : ne peut pas annuler un document', r.state = '42501', r.state);
 
-  r := test.call('authenticated', op, 'select brand.document_issue(''MACARON'', ''Client'', ''2026-12-01'', null, null, ''["pas-un-uuid"]'')');
+  r := test.call('authenticated', dg, 'select brand.document_issue(''MACARON'', ''Client'', ''2026-12-01'', null, null, ''["pas-un-uuid"]'')');
   perform test.expect('agent inconnu dans un document refusé', r.state = '22023', r.state);
 
   r := test.call('authenticated', op, 'select brand.intervention_save(''Client Terrain'', ''Limete'', ''Superviseur'', ''["Produit A"]'')');
@@ -208,6 +217,56 @@ begin
   delete from stub.grants where user_id = dg and action = 'brand.voir_journal';
   r := test.call('authenticated', dg, 'select brand.audit_list()');
   perform test.expect('droit retiré : refus immédiat', r.state = '42501', r.state);
+end
+$$;
+
+-- 4 bis. Cachet et signature du DG : seulement avec brand.emettre_document ------
+do $$
+declare
+  dg constant uuid := '00000000-0000-4000-8000-00000000000d';
+  op constant uuid := '00000000-0000-4000-8000-00000000000a';
+  r record;
+begin
+  r := test.call('authenticated', dg,
+    'select brand.settings_update(''Kinshasa, RDC'', ''+243 991 599 600'', ''contact@gis-rdc.com'', ''www.gis-rdc.com'',
+                                  ''settings/logo.png'', ''settings/cachet.png'', ''settings/signature-dg.png'')');
+  perform test.expect('direction : dépose logo, cachet et signature', r.state = '00000'
+    and r.result ->> 'cachet_path' = 'settings/cachet.png' and r.result ->> 'signature_dg_path' = 'settings/signature-dg.png', r.result::text);
+
+  r := test.call('authenticated', dg, 'select brand.settings_get()');
+  perform test.expect('direction : reçoit le cachet et la signature', r.state = '00000'
+    and r.result ->> 'cachet_path' = 'settings/cachet.png' and r.result ->> 'signature_dg_path' = 'settings/signature-dg.png', r.result::text);
+
+  r := test.call('authenticated', op, 'select brand.settings_get()');
+  perform test.expect('opérateur : reçoit coordonnées et logo', r.state = '00000'
+    and r.result ->> 'logo_path' = 'settings/logo.png' and r.result ->> 'telephones' = '+243 991 599 600'
+    and r.result ->> 'email_officiel' = 'contact@gis-rdc.com', r.result::text);
+  perform test.expect('opérateur : ne reçoit ni le cachet ni la signature',
+    not (r.result ? 'cachet_path') and not (r.result ? 'signature_dg_path')
+    and r.result::text !~ '(cachet|signature)', r.result::text);
+  r := test.call('authenticated', op, 'select brand.document_issue(''ORDRE_MISSION'', ''Client'', ''2026-12-01'')');
+  perform test.expect('opérateur : ne peut toujours pas émettre', r.state = '42501', r.state);
+
+  -- Une exception « accordé » donne le droit de modifier les paramètres, mais pas d'émettre :
+  -- le cachet et la signature restent inchangés et ne sont pas renvoyés.
+  insert into stub.grants values (op, 'brand.modifier_parametres');
+  r := test.call('authenticated', op,
+    'select brand.settings_update(''Kinshasa'', ''+243 830 240 073'', ''contact@gis-rdc.com'', ''www.gis-rdc.com'',
+                                  ''settings/logo.png'', null, ''settings/autre.png'')');
+  perform test.expect('modifier les paramètres sans émettre : cachet et signature non renvoyés', r.state = '00000'
+    and r.result ->> 'telephones' = '+243 830 240 073' and r.result::text !~ '(cachet|signature)', r.result::text);
+  perform test.expect('modifier les paramètres sans émettre : cachet et signature conservés',
+    (select cachet_path = 'settings/cachet.png' and signature_dg_path = 'settings/signature-dg.png'
+     from brand.settings where id = 1));
+  delete from stub.grants where user_id = op and action = 'brand.modifier_parametres';
+
+  -- Une exception « accordé » sur brand.emettre_document ouvre l'émission ET le cachet.
+  insert into stub.grants values (op, 'brand.emettre_document');
+  r := test.call('authenticated', op, 'select brand.settings_get()');
+  perform test.expect('exception accordée : le cachet devient visible', r.result ->> 'cachet_path' = 'settings/cachet.png', r.result::text);
+  delete from stub.grants where user_id = op and action = 'brand.emettre_document';
+  r := test.call('authenticated', op, 'select brand.settings_get()');
+  perform test.expect('exception retirée : le cachet redevient invisible', not (r.result ? 'cachet_path'), r.result::text);
 end
 $$;
 

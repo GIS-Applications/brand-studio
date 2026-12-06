@@ -171,6 +171,21 @@ as $$
   select to_jsonb(d) || jsonb_build_object('verification_code', brand._short_code(d.verification_hash))
 $$;
 
+-- Cachet et signature du DG : réservés à qui peut émettre un document officiel
+-- (brand.emettre_document). Sans ce droit, les paramètres sont renvoyés SANS ces
+-- deux chemins : l'appelant n'obtient que les coordonnées et le logo.
+create function brand._settings_json(s brand.settings)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select case when coalesce(connect.can('brand.emettre_document'), false)
+              then to_jsonb(s)
+              else to_jsonb(s) - 'cachet_path' - 'signature_dg_path' end
+$$;
+
 -- 2. Fonctions du studio (jeton de la personne connectée) ------------------------
 
 create function brand.dashboard()
@@ -501,12 +516,16 @@ set search_path = ''
 as $$
 begin
   perform brand._require('brand.voir_parametres');
-  return (select to_jsonb(s) from brand.settings s where s.id = 1);
+  return (select brand._settings_json(s) from brand.settings s where s.id = 1);
 end;
 $$;
 
 -- Remplace toutes les valeurs modifiables (le formulaire envoie tout).
--- Renvoie les anciens fichiers remplacés ou retirés, à supprimer du stockage.
+-- Le cachet et la signature du DG ne sont modifiés que par qui a AUSSI
+-- brand.emettre_document ; pour les autres, ils sont conservés tels quels (ces
+-- paramètres sont ignorés) et ne sont pas renvoyés.
+-- Renvoie les anciens fichiers remplacés ou retirés, à supprimer du stockage par
+-- brand-files (un chemin seul ne donne accès à rien : le bucket est privé).
 create function brand.settings_update(
   p_adresse_siege text,
   p_telephones text,
@@ -525,8 +544,10 @@ declare
   v_old brand.settings;
   v_row brand.settings;
   v_email text;
+  v_officiel boolean;
 begin
   perform brand._require('brand.modifier_parametres');
+  v_officiel := coalesce(connect.can('brand.emettre_document'), false);
   v_email := brand._clean(p_email_officiel, 'L''e-mail officiel', 3, 160);
   if v_email !~ '^[^\s@]+@[^\s@]+\.[^\s@]+$' then
     raise exception using errcode = '22023', message = 'L''e-mail officiel n''est pas valide.';
@@ -538,8 +559,8 @@ begin
     email_officiel = v_email,
     site_web = brand._clean(p_site_web, 'Le site web', 2, 120),
     logo_path = p_logo_path,
-    cachet_path = p_cachet_path,
-    signature_dg_path = p_signature_dg_path,
+    cachet_path = case when v_officiel then p_cachet_path else s.cachet_path end,
+    signature_dg_path = case when v_officiel then p_signature_dg_path else s.signature_dg_path end,
     updated_by = auth.uid(),
     updated_by_name = brand._actor_name(),
     updated_at = now()
@@ -549,7 +570,7 @@ begin
     'logo', v_old.logo_path is distinct from v_row.logo_path,
     'cachet', v_old.cachet_path is distinct from v_row.cachet_path,
     'signature_dg', v_old.signature_dg_path is distinct from v_row.signature_dg_path));
-  return to_jsonb(v_row) || jsonb_build_object('old_paths', to_jsonb(array_remove(array[
+  return brand._settings_json(v_row) || jsonb_build_object('old_paths', to_jsonb(array_remove(array[
     case when v_old.logo_path is distinct from v_row.logo_path then v_old.logo_path end,
     case when v_old.cachet_path is distinct from v_row.cachet_path then v_old.cachet_path end,
     case when v_old.signature_dg_path is distinct from v_row.signature_dg_path then v_old.signature_dg_path end], null)));

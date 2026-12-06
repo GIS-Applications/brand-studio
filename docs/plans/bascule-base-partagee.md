@@ -16,10 +16,11 @@
 ### Décisions du 06/12/2026
 
 - La PR #3 (page « En conception ») est à fusionner.
-- La PR #4 (ce plan) sera fusionnée **après la lecture de Kay**, qui tranche E et Q1 à Q6 (section 8).
-- **Rien n'est appliqué à une base distante tant que C1b-2 n'existe pas** dans le dépôt `gis-connect`.
-- **GIS Projects n'est pas touché depuis ce dépôt.** Le propriétaire supprime lui-même `studio-api`, `verify-badge`
-  et `verify-document` (3.3).
+- La PR #4 (ce plan) sera fusionnée **après la lecture de Kay**, qui a tranché E et Q1 à Q6 (section 8).
+- **Rien n'est appliqué à une base distante** (ni `brand_01`, ni `brand_02`) tant que C1b-2a (catalogue,
+  `has_platform_access`, `can`, `my_permissions`) n'est pas fusionnée et appliquée.
+- **GIS Projects n'est pas touché depuis ce dépôt.** Kay supprime lui-même `studio-api`, `verify-badge` et
+  `verify-document` plus tard, avant le lancement (3.3).
 - Après C1b-2 :
   - ajuster `brand._require` et `brand._actor_name` aux signatures réelles. `connect.my_account()` renverra
     `full_name`, `verification`, `is_active` et `must_change_password` ;
@@ -68,7 +69,7 @@ partagée **depuis une session du studio**, sous la version `20261205214923`. La
   - (b) ne plus renvoyer l'e-mail (le studio le fait saisir à la main) ;
   - (c) renvoyer l'e-mail seulement si l'appelant a une action dédiée.
 
-  Proposition : **(a)**. Le studio n'a besoin de l'e-mail que pour le pré-remplir sur la fiche de l'agent.
+  **Décision de Kay : (a).** Le studio n'a besoin de l'e-mail que pour le pré-remplir sur la fiche de l'agent.
 
 ### 3.2 `studio-api` utilise les rôles internes de Connect
 
@@ -132,9 +133,9 @@ Ce sont des rôles **du studio**, déclarés dans le catalogue de Connect. Ils n
 | `brand.creer_agent` | ✅ | ✅ |
 | `brand.modifier_agent` | ✅ | ✅ |
 | `brand.changer_statut_badge` | ✅ | ❌ |
-| `brand.choisir_dans_annuaire` | ✅ | ✅ (selon ta décision 3.1) |
+| `brand.choisir_dans_annuaire` | ✅ | ✅ (décision E : réponse (a)) |
 | `brand.voir_documents` | ✅ | ✅ |
-| `brand.emettre_document` | ✅ | ✅ (question Q3) |
+| `brand.emettre_document` | ✅ | ❌ (décision Q3) |
 | `brand.annuler_document` | ✅ | ❌ |
 | `brand.voir_interventions` | ✅ | ✅ |
 | `brand.enregistrer_intervention` | ✅ | ✅ |
@@ -142,8 +143,12 @@ Ce sont des rôles **du studio**, déclarés dans le catalogue de Connect. Ils n
 | `brand.modifier_parametres` | ✅ | ❌ |
 | `brand.voir_journal` | ✅ | ❌ |
 
-Cette répartition reprend ce que le studio permet aujourd'hui à chaque rôle. Elle est une **proposition** : une
-exception « accordé » ou « refusé » de Connect peut ensuite l'ajuster pour une personne précise.
+Cette répartition reprend ce que le studio permet aujourd'hui à chaque rôle, **sauf l'émission des documents** :
+- seule la Direction a `brand.emettre_document` (décision Q3 de Kay) ;
+- une personne précise peut l'obtenir par une exception « accordé » dans Connect ;
+- le cachet et la signature du DG suivent ce droit (section 5.7).
+
+Une exception « accordé » ou « refusé » de Connect peut ajuster le reste pour une personne précise.
 
 ## 5. Architecture cible
 
@@ -161,7 +166,7 @@ Les fichiers sont dans `supabase/brand/`. **Rien n'est appliqué.**
 
 `npm run test:db` lance tout sur une base Postgres jetable (aussi en CI). Le banc vérifie aussi que les migrations
 ne créent ni ne modifient **rien hors du schéma `brand`**. Sur une base locale vierge, les 12 vérifications et les
-94 contrôles du test passent.
+105 contrôles du test passent.
 
 Points de conception :
 
@@ -182,7 +187,7 @@ Points de conception :
   - `connect.has_platform_access('brand')`, sinon page « Accès refusé » ;
   - `connect.my_account()` pour le changement de mot de passe obligatoire ;
   - `connect.my_permissions('brand')` pour afficher ou cacher les boutons, sans rien protéger.
-- **À valider (Q1) :** ajouter `brand` aux « Exposed schemas » de l'API du projet partagé. Ce réglage touche tout
+- **Validé (Q1) :** ajouter `brand` aux « Exposed schemas » de l'API du projet partagé. Ce réglage touche tout
   le projet ; Mail Pro aura le même besoin.
 
 ### 5.3 Les Edge Functions qui restent (sur le projet partagé)
@@ -192,13 +197,20 @@ Points de conception :
 | `brand-files` | Dépôt et lecture des images : photos d'agents, cachet, signatures, logo. Elle appelle `connect.can` **avec le jeton de la personne**, puis dépose le fichier ou crée l'URL signée avec la clé. Elle passe ensuite le chemin du fichier à la fonction `brand.*`, toujours avec le jeton de la personne. | oui, **jamais pour décider d'un droit** (même modèle qu'Appro) |
 | `brand-verify` | Vérification publique des QR codes. Elle calcule l'IP pseudonymisée, appelle `brand.rate_hit`, puis `brand.verify_badge` ou `brand.verify_document`, et de temps en temps `brand.purge_old_rows`. | oui. Aucune décision de droit : elle dit seulement si un badge ou un document est valide |
 
-**À valider (Q2) :** l'usage de la clé secrète par ces deux fonctions.
+Usage de la clé secrète par ces deux fonctions : **validé (Q2)**.
+
+Règle de `brand-files` pour les images officielles :
+- elle ne crée une URL signée vers le cachet (`settings/cachet…`) ou la signature du DG (`settings/signature…`) que
+  si `connect.can('brand.emettre_document')` répond oui, avec le jeton de la personne ;
+- elle ne dépose ces deux images que si la personne a `brand.modifier_parametres` **et**
+  `brand.emettre_document` ;
+- le logo suit `brand.voir_parametres` (lecture) et `brand.modifier_parametres` (dépôt).
 
 ### 5.4 Fichiers : un bucket hors du schéma `brand`
 
 Les images doivent aller dans un bucket privé, `brand-assets` (même réglage que `gis-assets` : privé, 2 Mo,
 PNG/JPEG/WebP, sans politique, accès seulement par `brand-files`). Un bucket est une ligne de `storage.buckets` :
-c'est **hors du schéma `brand`**. **À valider (Q4).**
+c'est **hors du schéma `brand`**. **Validé (Q4).**
 
 ### 5.5 Clé de signature des documents
 
@@ -210,7 +222,7 @@ Le code imprimé sous le QR est un HMAC-SHA256 du contenu. La clé est **génér
 - **Avantage :** aucun secret à gérer côté Edge Functions.
 - La vérification signale aussi si le contenu d'un document a été modifié après son émission (`intact`).
 
-Aucun QR n'a été imprimé, donc il n'y a aucune compatibilité à garder avec l'ancien secret. **À valider (Q5).**
+Aucun QR n'a été imprimé, donc il n'y a aucune compatibilité à garder avec l'ancien secret. **Validé (Q5).**
 
 ### 5.6 Purge des journaux
 
@@ -218,18 +230,67 @@ Les journaux de vérification de plus de 90 jours et les compteurs de débit son
 Elle est appelée par `brand-verify`, au plus une fois par heure, ce qui évite d'activer `pg_cron` (schéma `cron`,
 hors `brand`).
 
+### 5.7 Cachet et signature du DG : où ils sortent
+
+Règle (décision Q3) : l'image du cachet et celle de la signature du DG ne vont **qu'à** une personne qui a
+`brand.emettre_document`. L'Opérateur ne reçoit que les coordonnées et le logo.
+
+**Côté base (`brand_02_functions.sql`), fonction par fonction :**
+
+| Fonction | Contient le cachet ou la signature ? | Protection |
+| --- | --- | --- |
+| `brand.settings_get` | les chemins `cachet_path` et `signature_dg_path` | renvoyés seulement avec `brand.emettre_document` (`brand._settings_json`). Sinon : coordonnées, identifiants légaux et logo, sans ces deux clés |
+| `brand.settings_update` | elle reçoit et renvoie ces chemins | réservée à `brand.modifier_parametres`. Sans `brand.emettre_document` aussi : le cachet et la signature sont **conservés tels quels** (paramètres ignorés), **non renvoyés**, et absents de `old_paths` |
+| `brand.dashboard`, `brand.staff_*`, `brand.documents_list`, `brand.document_issue`, `brand.document_cancel`, `brand.interventions_list`, `brand.intervention_save`, `brand.audit_list` | non : aucune ne lit `brand.settings`. Le journal ne note qu'un booléen « cachet modifié » | — |
+| `brand.verify_badge`, `brand.verify_document` | non | — |
+| `brand-files` (Edge Function, étape 8) | elle seule produit l'image (URL signée) | `connect.can('brand.emettre_document')` avec le jeton de la personne (5.3). Un chemin seul ne donne accès à rien : le bucket est privé |
+
+Tests locaux (`npm run test:db`, bloc « 4 bis ») :
+- un Opérateur ne peut pas émettre (et aucun numéro n'est consommé) ;
+- il reçoit les coordonnées et le logo, mais ni le cachet ni la signature ;
+- une exception « accordé » sur `brand.modifier_parametres` ne les révèle pas et ne les efface pas ;
+- une exception « accordé » sur `brand.emettre_document` les rend visibles ; une fois retirée, ils redeviennent
+  invisibles.
+
+**Côté impression (front, `src/templates/`) :**
+
+| Gabarit | Cachet | Signature du DG | Qui imprime |
+| --- | :---: | :---: | --- |
+| Certificat 3D (`Certificate`) | oui | oui | `brand.emettre_document` |
+| Ordre de mission (`MissionOrder`) | oui | oui | `brand.emettre_document` |
+| Macaron (`Macaron`) | non | non | `brand.emettre_document` (c'est un document émis) |
+| **Badge, verso (`BadgeBack`)** | **oui** | **oui** | aujourd'hui : quiconque crée un agent (voir Q7) |
+| Badge, recto (`BadgeFront`) | non | non | — |
+| Fiche d'intervention (`InterventionReport`) | non | non (signatures du client et du superviseur, prises sur place) | `brand.enregistrer_intervention` |
+| Carte de visite, affiche WhatsApp | non | non | — |
+
+- **Créer un badge** (`brand.staff_create`) n'imprime rien par lui-même. Mais l'impression du badge, qui suit la
+  création, porte le cachet et la signature du DG **au verso**. Proposition (Q7) : l'Opérateur prépare la fiche
+  (`brand.creer_agent`, `brand.modifier_agent`) et seule une personne qui a `brand.emettre_document` imprime le
+  badge recto-verso.
+  - Une action dédiée (`brand.imprimer_badge`) serait possible. Mais quiconque l'aurait recevrait l'image du
+    cachet dans son navigateur : il faudrait alors élargir la règle ci-dessus. Je ne la propose pas.
+- **Fiche d'intervention** : ni cachet ni signature du DG. Rien à changer.
+- **À faire au front (étape 9) :**
+  - sans `brand.emettre_document` (lu dans `connect.my_permissions('brand')`), les boutons « Émettre » et
+    « Imprimer le badge » sont cachés ;
+  - le **sceau vectoriel de remplacement** (`OfficialStamp`, dessiné quand aucune image de cachet n'est chargée) ne
+    doit **jamais** être dessiné pour une personne sans ce droit : sinon un Opérateur imprimerait un faux sceau
+    « GIS DIRECTION ». À la place de la signature, une simple ligne pointillée (déjà le cas sans image) ;
+  - cacher ces boutons ne protège rien : la protection vient de la base et de `brand-files`.
+
 ## 6. Ordre de bascule
 
 Chaque étape est une PR distincte, auditée avant la suivante.
 
 | # | Étape | Dépôt | Dépend de |
 | --- | --- | --- | --- |
-| 0 | Fusionner la PR #3 (page « En conception »). Le propriétaire supprime lui-même les trois Edge Functions de GIS Projects (3.3). | brand-studio / propriétaire | — |
+| 0 | Fusionner la PR #3 (page « En conception », fait). Kay supprime lui-même les trois Edge Functions de GIS Projects, avant le lancement (3.3). | brand-studio / Kay | — |
 | 1 | Régulariser `connect.list_staff_directory` (3.1), avec ta décision sur l'e-mail | gis-connect | — |
 | 2 | C1b : `has_platform_access`, `can`, `my_permissions`, `my_account`, catalogue | gis-connect | — |
 | 3 | Inscrire `brand` (statut `design`), avec ses actions et ses rôles (section 4) | gis-connect | 2 |
 | 4 | Ajuster `brand._require` et `brand._actor_name`, ainsi que la doublure du stub, aux signatures réelles de C1b-2 (`my_account()` : `full_name`, `verification`, `is_active`, `must_change_password`), puis rejouer `npm run test:db` | brand-studio | 2 |
-| 5 | Q1 à Q5 validées | Kay | — |
+| 5 | Décisions de Kay : E et Q1 à Q6 tranchées le 06/12 ; **Q7 à trancher** | Kay | — |
 | 6 | Appliquer `brand_01_schema` : `list_migrations`, `apply_migration` (nom `brand_01_schema`), `verify_after_apply.sql` | brand-studio, avec ton feu vert | 3, 4, 5 |
 | 7 | Appliquer `brand_02_functions`, de la même façon | brand-studio, avec ton feu vert | 6 |
 | 8 | Edge Functions `brand-files` et `brand-verify` ; création du bucket `brand-assets` | brand-studio, avec ton feu vert | 7 |
@@ -254,12 +315,13 @@ bucket sont ressaisis par la Direction (étape 12) plutôt que copiés d'un proj
 
 ## 8. Questions pour Kay
 
-| # | Question | Proposition |
+| # | Question | Décision de Kay (06/12) |
 | --- | --- | --- |
-| E | E-mail du personnel exposé aux chefs d'équipe par `list_staff_directory` (3.1) | (a) réserver l'annuaire à `brand.choisir_dans_annuaire` |
-| Q1 | Ajouter `brand` aux schémas exposés de l'API du projet partagé | oui, comme Mail Pro le demandera |
-| Q2 | Usage de la clé secrète par `brand-files` et `brand-verify`, jamais pour décider d'un droit | oui |
-| Q3 | Un Opérateur peut-il émettre un document (cachet et signature du DG) ? | oui, comme aujourd'hui ; sinon le retirer du rôle |
-| Q4 | Créer le bucket privé `brand-assets` dans `storage` | oui |
-| Q5 | Clé de signature générée et gardée dans la base (`brand.signing_key`) | oui |
-| Q6 | Suppression immédiate des trois Edge Functions de GIS Projects (3.3) | décidé le 06/12 : le propriétaire s'en charge lui-même |
+| E | E-mail du personnel exposé aux chefs d'équipe par `list_staff_directory` (3.1) | **(a)** : réserver l'annuaire à `brand.choisir_dans_annuaire` (PR du dépôt `gis-connect`) |
+| Q1 | Ajouter `brand` aux schémas exposés de l'API du projet partagé | **oui** |
+| Q2 | Usage de la clé secrète par `brand-files` et `brand-verify`, jamais pour décider d'un droit | **oui** |
+| Q3 | Un Opérateur peut-il émettre un document (cachet et signature du DG) ? | **non** : seule la Direction a `brand.emettre_document` ; une personne précise peut l'obtenir par une exception « accordé ». Le cachet et la signature suivent ce droit (5.7) |
+| Q4 | Créer le bucket privé `brand-assets` dans `storage` | **oui** |
+| Q5 | Clé de signature générée et gardée dans la base (`brand.signing_key`) | **oui** |
+| Q6 | Suppression des trois Edge Functions de GIS Projects (3.3) | **Kay les supprime lui-même plus tard, avant le lancement.** Rien à faire depuis ce dépôt |
+| Q7 | Impression du badge, dont le verso porte le cachet et la signature du DG (5.7) | **à trancher.** Proposition : réservée à `brand.emettre_document` ; l'Opérateur prépare seulement la fiche |
