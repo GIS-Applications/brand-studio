@@ -17,14 +17,23 @@
 -- Toutes : security definer, search_path vide, noms qualifiés. Les droits
 -- d'exécution sont posés à la fin (revoke public, anon puis grant ciblé).
 --
--- Dépend de GIS Connect C1b : connect.can(text) et connect.my_account().
--- Si C1b change ces signatures, seules brand._require et brand._actor_name
--- sont à ajuster.
+-- Dépend de GIS Connect, signatures RÉELLES (migrations connect_15 et connect_16,
+-- appliquées sur la base partagée) :
+--   connect.can(p_action text) returns boolean            (C1b-2a)
+--   connect.my_account() returns table (full_name text, verification text,
+--                                       is_active boolean, must_change_password boolean)  (C1b-1)
+-- connect.can répond false (jamais d'erreur) si la fiche n'est pas utilisable, si la
+-- plateforme brand n'est pas `active` (design ou closed : refus pour tous), si l'accès
+-- est retiré, ou si une exception deny existe (le deny gagne).
+-- Seules brand._require et brand._actor_name appellent Connect (avec connect.can dans
+-- brand.dashboard et brand._settings_json).
 -- =============================================================================
 
 -- 1. Fonctions internes ---------------------------------------------------------
 
 -- Refus par défaut : sans compte connecté ou sans droit, l'action est refusée.
+-- connect.can fait tout le calcul (fiche, plateforme active, accès, rôle, exceptions) ;
+-- un false (ou un NULL, par prudence) devient l'erreur 42501.
 create function brand._require(p_action text)
 returns void
 language plpgsql
@@ -33,7 +42,8 @@ security definer
 set search_path = ''
 as $$
 begin
-  if p_action is null or p_action !~ '^brand\.[a-z_]+$' then
+  -- Même format que connect.platform_actions.key, limité à la plateforme brand.
+  if p_action is null or p_action !~ '^brand\.[a-z][a-z0-9_]{0,59}$' then
     raise exception using errcode = '22023', message = 'Action inconnue';
   end if;
   if auth.uid() is null or not coalesce(connect.can(p_action), false) then
@@ -42,6 +52,8 @@ begin
 end;
 $$;
 
+-- Nom affiché de la personne connectée : colonne full_name de connect.my_account().
+-- Appelée seulement après brand._require, donc pour une fiche utilisable.
 create function brand._actor_name()
 returns text
 language sql

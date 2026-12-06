@@ -23,3 +23,12 @@ Ne pas l'appliquer depuis ce dépôt : la fonction existe déjà.
 Utilisation par le studio : l'Edge Function `studio-api` (action `directory.list`, et contrôle de
 `staff.save`) l'appelle via `POST <CONNECT_URL>/rest/v1/rpc/list_staff_directory` avec le jeton de
 l'utilisateur connecté, les en-têtes `apikey`, `Content-Profile: connect` et `Accept-Profile: connect`.
+
+## Proposition à reprendre par la session Connect
+
+| Fichier | État | Objet |
+| --- | --- | --- |
+| `brand_catalogue.sql` | **non appliqué**, à reprendre dans une petite PR du dépôt `gis-connect`, après C1b-2b | Catalogue `brand.*` validé par Kay le 06/12/2026 : 14 actions (6 sensibles), rôles `direction` (14 actions) et `operateur` (9 actions, sans émission). Ne change ni le statut, ni le nom, ni l'adresse de la plateforme, et ne donne aucun accès. |
+
+Il est chargé en local par `npm run test:db`, dans une copie exacte des tables de la migration 16 : ses contraintes
+sont donc vérifiées.
