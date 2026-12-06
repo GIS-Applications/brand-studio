@@ -8,7 +8,10 @@ const REQUIRED = ["VITE_CONNECT_URL", "VITE_CONNECT_PUBLISHABLE_KEY", "VITE_FUNC
 
 export default defineConfig(({ mode }) => {
   const env = { ...loadEnv(mode, process.cwd(), "VITE_"), ...pickEnv(process.env) };
-  if (mode === "production") {
+  // Plateforme en conception (défaut) : seule la page « En conception » est construite,
+  // sans configuration Supabase.
+  const active = env.VITE_PLATFORM_STATUS === "active";
+  if (mode === "production" && active) {
     const missing = REQUIRED.filter((k) => !env[k]);
     if (missing.length) {
       throw new Error(`Variables manquantes pour le build : ${missing.join(", ")} (voir .env.example).`);

@@ -32,14 +32,19 @@ jobs:
       - run: npm run lint -- --max-warnings 0
       - run: npm run typecheck
       - run: npm test
+      # Build publié tant que la plateforme est en conception : page « En conception » seule.
       - run: npm run build
+      - run: npm run check:dist -- design
+      - name: Configuration du Worker (sans publication)
+        run: npx wrangler deploy --dry-run
+      # Build du studio complet (VITE_PLATFORM_STATUS=active) : vérifié, jamais publié d'ici.
+      - run: npm run build:active
+      - run: npm run check:dist -- active
       - name: Vérifier les en-têtes de sécurité générés
         run: |
           grep -q "Content-Security-Policy: default-src 'self'" dist/_headers
           grep -q "Strict-Transport-Security: max-age=31536000" dist/_headers
           ! grep -rq "dangerouslySetInnerHTML" src
-      - name: Configuration du Worker (sans publication)
-        run: npx wrangler deploy --dry-run
 
   functions:
     name: Edge Functions (Deno)

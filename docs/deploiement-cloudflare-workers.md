@@ -8,6 +8,12 @@ Le Worker ne contient aucun script : il sert les fichiers statiques de `dist/` (
 `/verifier/badge/…` et `/verifier/document?ref=…&h=…`. Les en-têtes de sécurité viennent de
 `public/_headers`, copié dans `dist/`.
 
+> **Plateforme en conception (décision P9).** Tant que la plateforme `brand` n'est pas `active` dans
+> GIS Connect, le site publié n'affiche qu'une page « En conception » : aucun accès, aucun code du
+> studio dans `dist/` (vérifié en CI par `npm run check:dist -- design`), pages non indexées
+> (`noindex`, `robots.txt`). Le studio complet n'est construit que si la variable de build
+> `VITE_PLATFORM_STATUS` vaut `active`. **Ne pas l'ajouter dans Cloudflare avant la mise en ligne.**
+
 > Les variables `VITE_*` sont lues **au build** et copiées dans le JavaScript. Elles se déclarent dans
 > les variables **de build**, pas dans les variables d'exécution du Worker. Toute modification impose
 > un nouveau build. Aucune de ces valeurs n'est secrète.
@@ -45,8 +51,10 @@ la configuration est désormais dans `wrangler.jsonc`.
 | `VITE_PUBLIC_APP_URL` | `https://brand-studio.gis-rdc.workers.dev` |
 | `NODE_VERSION` | `22` |
 
-Type « Text » suffit (valeurs publiques). Le build échoue avec un message explicite si l'une des trois
-premières manque, ou si un hôte n'est pas autorisé par la CSP de `public/_headers`.
+Type « Text » suffit (valeurs publiques). Sans `VITE_PLATFORM_STATUS=active`, ces variables ne sont
+pas utilisées (page « En conception »). Une fois `VITE_PLATFORM_STATUS=active` ajoutée, au moment de la
+mise en ligne seulement, le build échoue avec un message explicite si l'une des trois premières manque,
+ou si un hôte n'est pas autorisé par la CSP de `public/_headers`.
 
 ### Branches (Branch control)
 
