@@ -12,10 +12,13 @@ droits : GIS Connect (`connect.can('brand.<action>')`). Plan, catalogue des acti
 
 `npm run test:db` (script `scripts/test-brand-db.sh`) :
 1. crée une base Postgres jetable ;
-2. y installe l'imitation de Supabase et de Connect C1b ;
+2. y installe l'imitation de Supabase et la recopie du calcul des droits de Connect, puis le catalogue `brand.*`
+   validé (`docs/gis-connect/brand_catalogue.sql`) ;
 3. applique les migrations une par une, avec les vérifications après chacune ;
 4. contrôle que rien n'a changé hors du schéma `brand` ;
 5. lance le test.
 
-Les doublures `connect.can` et `connect.my_account` suivent les signatures prévues par le plan de Connect. Si la PR
-C1b les change, il faut ajuster `brand._require` et `brand._actor_name`, ainsi que le stub.
+La partie Connect du stub est une **recopie exacte** des migrations Connect 15 (`profile_is_usable`, `my_account`)
+et 16 (tables du catalogue, `has_platform_access`, `can`, `my_permissions`) : plateforme `design` ou `closed` = refus
+pour tous, exception `deny` qui gagne. Si Connect change ces fonctions, il faut recopier leur nouvelle version dans le
+stub et vérifier `brand._require` et `brand._actor_name`.
